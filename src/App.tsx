@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ExternalLink, List, Search } from 'lucide-react'
-import { badge, checkedAt, excluded, fields, formatKst, notices, search, semester, statusOf } from './notices'
+import { TIERS, tagsOf } from './fit'
+import { HIDEABLE, badge, checkedAt, coursesIn, excluded, fieldsIn, formatKst, notices, search, semester, statusOf } from './notices'
 import { useStore } from './store'
-import type { Notice } from './types'
+import type { Course, Notice, Tier, View } from './types'
 
 const TABS = [
   { id: 'list', label: '공고', Icon: List },
@@ -11,6 +12,10 @@ const TABS = [
   { id: 'saved', label: '저장', Icon: Bookmark },
 ] as const
 type Tab = (typeof TABS)[number]['id']
+const VIEWS: { id: View; label: string }[] = [{ id: 'fit', label: '교육공학 추천' }, { id: 'all', label: '전체 보기' }]
+const TIER_STYLE: Record<Tier, string> = {
+  best: 'bg-primary text-white', strong: 'bg-primary-soft text-primary', related: 'border border-line text-ink-soft',
+}
 const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
 
 function useNow() {
@@ -32,9 +37,28 @@ function Badge({ notice, now }: { notice: Notice; now: Date }) {
   )
 }
 
+function CourseItem({ course: c }: { course: Course }) {
+  const tags = tagsOf(c)
+  return (
+    <li className="py-3">
+      {(c.fit || tags.length > 0) && (
+        <p className="mb-1 flex flex-wrap gap-1 text-xs font-semibold">
+          {c.fit && <span className={clsx('rounded-md px-2 py-0.5', TIER_STYLE[c.fit.tier])}>{TIERS[c.fit.tier].label}</span>}
+          {tags.map((t) => <span key={t} className="rounded-md bg-canvas px-2 py-0.5 text-ink-soft">{t}</span>)}
+        </p>
+      )}
+      <p className="font-semibold">{c.name}{c.count > 1 && ` (${c.count}명)`}</p>
+      {c.fit && <p className="text-sm text-primary">{c.fit.why}</p>}
+      <p className="text-sm text-ink-soft">{c.field} · 학위: {c.degree} · {c.when}</p>
+      {c.note && <p className="text-sm text-ink-soft">{c.note}</p>}
+    </li>
+  )
+}
+
 function NoticeCard({ notice, now }: { notice: Notice; now: Date }) {
   const { saved, done, toggleSaved, toggleDone } = useStore()
   const isSaved = saved.includes(notice.id)
+  const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
   return (
     <article aria-label={`${notice.univ} ${notice.unit}`} className="rounded-2xl border border-line bg-white p-5">
       <div className="flex items-start justify-between gap-3">
@@ -47,14 +71,9 @@ function NoticeCard({ notice, now }: { notice: Notice; now: Date }) {
       <p className="mt-3 font-semibold">{formatKst(notice.start)} ~ {formatKst(notice.end)}</p>
       <p className="text-sm text-ink-soft">{notice.how}</p>
       <ul className="mt-4 divide-y divide-line border-y border-line">
-        {notice.courses.map((c) => (
-          <li key={c.name} className="py-3">
-            <p className="font-semibold">{c.name}{c.count > 1 && ` (${c.count}명)`}</p>
-            <p className="text-sm text-ink-soft">{c.field} · 학위: {c.degree} · {c.when}</p>
-            {c.note && <p className="text-sm text-ink-soft">{c.note}</p>}
-          </li>
-        ))}
+        {notice.courses.map((c) => <CourseItem key={c.name} course={c} />)}
       </ul>
+      {rest > 0 && <p className="mt-2 text-sm text-ink-soft">필터로 가린 과목 {rest}개</p>}
       <details className="mt-3">
         <summary className="cursor-pointer py-2 font-semibold">지원 자격과 준비 서류</summary>
         <ul className="list-disc pl-5 text-ink-soft">{notice.requirements.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -107,8 +126,10 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [field, setField] = useState('')
   const [region, setRegion] = useState('')
-  const saved = useStore((s) => s.saved)
-  const list = search(notices, { query, field, region }, now)
+  const { saved, view, hidden, setView, toggleHidden } = useStore()
+  const list = search(notices, { query, field, region, view, hidden }, now)
+  const changeView = (v: View) => { setView(v); setField('') }
+  const chip = (on: boolean) => clsx('min-h-11 rounded-full border px-4 font-semibold', on ? 'border-primary bg-primary text-white' : 'border-line bg-white')
   const select = 'min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3'
 
   return (
@@ -135,15 +156,31 @@ export default function App() {
               <Search size={18} /><span className="sr-only">검색</span>
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="과목, 대학 검색" className="min-w-0 flex-1 outline-none" />
             </label>
+            <div role="group" aria-label="보기" className="mt-3 flex flex-wrap gap-2">
+              {VIEWS.map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={view === id} onClick={() => changeView(id)} className={chip(view === id)}>
+                  {label} {coursesIn(id).length}
+                </button>
+              ))}
+            </div>
+            {view === 'all' && !field && (
+              <div role="group" aria-label="분야 가리기" className="mt-2 flex flex-wrap gap-2">
+                {HIDEABLE.map((f) => (
+                  <button key={f} type="button" aria-pressed={hidden.includes(f)} onClick={() => toggleHidden(f)} className={chip(hidden.includes(f))}>
+                    {f} 가리기
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="my-3 flex gap-2">
               <select aria-label="분야" value={field} onChange={(e) => setField(e.target.value)} className={select}>
-                <option value="">전체 분야</option>{fields.map((f) => <option key={f}>{f}</option>)}
+                <option value="">전체 분야</option>{fieldsIn(view).map((f) => <option key={f}>{f}</option>)}
               </select>
               <select aria-label="지역" value={region} onChange={(e) => setRegion(e.target.value)} className={select}>
                 <option value="">전체 지역</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}
               </select>
             </div>
-            <Cards list={list} now={now} empty="조건에 맞는 공고가 없습니다." />
+            <Cards list={list} now={now} empty={view === 'fit' ? '추천 과목 중에는 없습니다. 전체 보기에서 찾아보세요.' : '조건에 맞는 공고가 없습니다.'} />
             <section className="mt-8">
               <h2 className="font-bold">확인했지만 제외한 대학</h2>
               <ul className="mt-2 text-sm text-ink-soft">{excluded.map((x) => <li key={x.univ} className="py-1">{x.univ}: {x.reason}</li>)}</ul>

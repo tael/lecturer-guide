@@ -1,6 +1,10 @@
-export interface Course { name: string; field: string; degree: string; when: string; note: string; count: number }
+export type Tier = 'best' | 'strong' | 'related'
+/** 과목명과 공고문의 자격·우대 조건을 함께 보고 정한 교육공학 전공 적합도. why 는 그 근거 */
+export interface Fit { tier: Tier; why: string }
+export interface Course { name: string; field: string; degree: string; when: string; note: string; count: number; fit?: Fit }
 export interface Notice {
   id: string; univ: string; unit: string; region: string; start: string; end: string
   applyUrl: string; sourceUrl: string; how: string; requirements: string[]; docs: string[]; courses: Course[]
 }
 export type Status = 'open' | 'upcoming' | 'closed'
+export type View = 'fit' | 'all'
