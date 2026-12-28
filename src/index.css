@@ -1,0 +1,25 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.css');
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #1E4D6B;
+  --color-primary-soft: #E3EEF4;
+  --color-ink: #292524;
+  --color-ink-soft: #57534E;
+  --color-line: #DEE3E6;
+  --color-canvas: #F5F7F8;
+  --color-danger: #B91C1C;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    letter-spacing: -0.015em;
+    word-break: keep-all;
+  }
+  button, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+}
