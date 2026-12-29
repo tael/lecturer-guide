@@ -24,7 +24,7 @@ function Row({ notice: n, now, onPick }: { notice: Notice; now: Date; onPick: ()
         <span className="grid min-w-0 flex-1 gap-x-4 gap-y-1 md:grid-cols-[11rem_1fr_auto] md:items-center">
           <span className="flex flex-wrap gap-1">
             <DeadlineBadge notice={n} now={now} />
-            {progress ? <ProgressBadge notice={n} /> : <span className="tag border border-line text-ink-soft">시작 전</span>}
+            {progress ? <ProgressBadge notice={n} /> : !closed && <span className="tag border border-line text-ink-soft">시작 전</span>}
           </span>
           <span><span className="font-semibold">{n.univ}</span> <span className="text-sm text-ink-soft">{n.unit}</span></span>
           <span className="flex flex-wrap gap-x-3 text-sm md:justify-end">
@@ -44,7 +44,7 @@ export function PrepBoard({ list, now, onPick }: { list: Notice[]; now: Date; on
     <section aria-label="지원 준비 현황" className="mb-6">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-bold">지원 준비 현황</h2>
-        <SavedIcsButton list={list} />
+        <SavedIcsButton list={list} now={now} />
       </div>
       <ul className="surface divide-y divide-line px-4">
         {list.map((n) => <Row key={n.id} notice={n} now={now} onPick={() => onPick(n)} />)}

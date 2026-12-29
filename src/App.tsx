@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { useAddress, type Tab } from './address'
+import { useAddress, type Address, type Tab } from './address'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
@@ -43,9 +44,11 @@ function focusCard(id: string) {
   card?.focus({ preventScroll: true })
 }
 
-function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; now: Date; empty?: string; openChecklist?: boolean }) {
+interface CardsProps { list: Notice[]; now: Date; empty?: string; openChecklist?: boolean; onToggleSaved?: (id: string) => void }
+
+function Cards({ list, now, empty, openChecklist = false, onToggleSaved }: CardsProps) {
   if (list.length === 0) return <p className="surface p-10 text-center text-ink-soft">{empty}</p>
-  return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} />)}</div>
+  return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} onToggleSaved={onToggleSaved} />)}</div>
 }
 
 /** 목록 아래에 접어 두는 묶음 */
@@ -68,11 +71,11 @@ export default function App() {
   const filter: FilterState = { query, field, region, status }
   const store = useStore()
   const { saved } = store
-  // 보는 동안 마감된 공고는 그 자리에 두고, 탭이나 조건을 바꿀 때 마감된 공고로 옮긴다
-  const [listed, setListed] = useState({ address, since: now })
-  if (listed.address !== address) setListed({ address, since: now })
-  const { since } = listed
-  const conditions = { ...filter, view, hidden, sort, submitted: submittedIds(store) }
+  // 보는 동안 마감되거나 제출 완료로 바꾼 공고는 그 자리에 두고, 탭이나 조건을 바꿀 때 옮기거나 뺀다
+  const [listed, setListed] = useState(() => ({ address, since: now, submitted: submittedIds(store) }))
+  if (listed.address !== address) setListed({ address, since: now, submitted: submittedIds(store) })
+  const { since, submitted } = listed
+  const conditions = { ...filter, view, hidden, sort, submitted }
   const list = search(notices, conditions, now, since)
   const shown = list.filter((n) => statusOf(n, since) !== 'closed')
   const closed = list.filter((n) => statusOf(n, since) === 'closed')
@@ -83,7 +86,19 @@ export default function App() {
   const go = (t: Tab) => { change({ tab: t }); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     change(NO_FILTER)
-    requestAnimationFrame(() => document.getElementById(`notice-${n.id}`)?.scrollIntoView({ block: 'start' }))
+    requestAnimationFrame(() => focusCard(n.id))
+  }
+  // 누르면 사라지는 버튼은 초점을 결과 건수로 옮겨 목록으로 이어지게 한다
+  const count = useRef<HTMLParagraphElement>(null)
+  const relax = (patch: Partial<Address>) => { change(patch); count.current?.focus() }
+  // 저장 탭에서 저장을 풀면 카드가 사라지므로 초점을 이웃한 카드로, 남은 카드가 없으면 빈 목록 안내로 옮긴다
+  const savedCards = useRef<HTMLDivElement>(null)
+  const unsave = (id: string) => {
+    const i = savedList.findIndex((n) => n.id === id)
+    const next = savedList[i + 1] ?? savedList[i - 1]
+    flushSync(() => store.toggleSaved(id))
+    const target = next ? document.getElementById(`notice-${next.id}`) : savedCards.current
+    target?.focus({ preventScroll: true })
   }
 
   return (
@@ -111,18 +126,18 @@ export default function App() {
             <Filters value={filter} view={view} onChange={change} onView={changeView} />
             <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
               <StatusChips value={filter.status} onChange={(v) => change({ status: v })} />
-              <p role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
+              <p ref={count} tabIndex={-1} role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
               {view === 'all' && !filter.field && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
               <div className="ml-auto flex items-center gap-1">
                 {Object.values(filter).some(Boolean) && (
-                  <button type="button" onClick={() => change(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
+                  <button type="button" onClick={() => relax(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
                 )}
                 <SortSelect value={sort} onChange={(v) => change({ sort: v })} />
               </div>
             </div>
             <div>
               {list.length > 0 ? <Cards list={shown} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
-                <NoResult filter={conditions} now={now} onWiden={({ query, field, region, status, view, hidden }) => change({ query, field, region, status, view, hidden })} />
+                <NoResult filter={conditions} now={now} onWiden={({ query, field, region, status, view, hidden }) => relax({ query, field, region, status, view, hidden })} />
               )}
             </div>
             {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards list={closed} now={now} /></Fold>}
@@ -136,7 +151,9 @@ export default function App() {
           <>
             {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={(n) => focusCard(n.id)} />}
             <SharedDocs list={savedList} now={now} />
-            <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." />
+            <div ref={savedCards} tabIndex={-1}>
+              <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." onToggleSaved={unsave} />
+            </div>
           </>
         )}
       </main>

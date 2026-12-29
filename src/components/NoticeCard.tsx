@@ -4,6 +4,7 @@ import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
 import { checkedAgo, formatKst, needsRecheck, notices, statusOf } from '@/notices'
 import { docKey, requiredDocs } from '@/prep'
+import { progressOf } from '@/progress'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
 import { CourseItem } from './CourseItem'
@@ -78,8 +79,7 @@ function Cautions({ list }: { list: string[] }) {
 const CTA = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap'
 
 /** 공고 원문 링크. 확인한 지 오래된 접수 중 공고면 다시 보라는 안내로 감싼다. 안내가 생기거나 없어져도 같은 링크 요소를 써서 키보드 초점이 남는다 */
-function SourceLink({ notice, now, className }: { notice: Notice; now: Date; className: string }) {
-  const stale = needsRecheck(notice, now)
+function SourceLink({ notice, now, stale, className }: { notice: Notice; now: Date; stale: boolean; className: string }) {
   return (
     <div className={stale ? 'basis-full rounded-lg bg-accent-soft p-3 text-sm' : 'flex flex-1'}>
       {stale && (
@@ -95,18 +95,23 @@ function SourceLink({ notice, now, className }: { notice: Notice; now: Date; cla
   )
 }
 
-export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now: Date; openChecklist: boolean }) {
-  const { saved, toggleSaved } = useStore()
+/** onToggleSaved 를 주면 저장 버튼이 저장 값을 바로 바꾸는 대신 부른다 */
+interface Props { notice: Notice; now: Date; openChecklist: boolean; onToggleSaved?: (id: string) => void }
+
+export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props) {
+  const store = useStore()
+  const { saved, toggleSaved } = store
   const thumb = thumbOf(notice.id)
   const isSaved = saved.includes(notice.id)
   const isOpen = statusOf(notice, now) === 'open'
   const isUpcoming = statusOf(notice, now) === 'upcoming'
-  const stale = needsRecheck(notice, now)
+  // 지원 전에 다시 보라는 안내라 제출을 마친 공고에는 띄우지 않는다
+  const stale = needsRecheck(notice, now) && progressOf(notice, store) !== 'submitted'
   const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
   const strong = 'bg-primary text-white hover:bg-primary/90'
   const quiet = 'border border-line bg-white text-ink hover:bg-canvas'
   const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(CTA, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
-  const source = <SourceLink key="source" notice={notice} now={now} className={isOpen ? quiet : strong} />
+  const source = <SourceLink key="source" notice={notice} now={now} stale={stale} className={isOpen ? quiet : strong} />
   // 주의사항과 원문 재확인 안내는 어느 폭에서든 접수 버튼 바로 위에 둔다. CSS 로 순서를 바꾸지 않아 화면과 키보드·화면 낭독기의 순서가 같다
   return (
     <article id={`notice-${notice.id}`} tabIndex={-1} aria-label={`${notice.univ} ${notice.unit}`} className="surface scroll-mt-4 md:grid md:grid-cols-[17rem_1fr]">
@@ -114,7 +119,7 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
         <div>
           <div className="-my-2.5 flex items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1"><DeadlineBadge notice={notice} now={now} /><ProgressBadge notice={notice} /></div>
-            <button type="button" aria-pressed={isSaved} onClick={() => toggleSaved(notice.id)}
+            <button type="button" aria-pressed={isSaved} onClick={() => (onToggleSaved ?? toggleSaved)(notice.id)}
               className={clsx('-mr-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold hover:bg-canvas', isSaved ? 'text-primary' : 'text-ink-soft')}>
               <Bookmark size={18} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? '저장됨' : '저장'}
             </button>

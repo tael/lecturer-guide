@@ -26,7 +26,7 @@ export function Schedule({ now }: { now: Date }) {
             </button>
           ))}
         </div>
-        <SavedIcsButton list={notices.filter((n) => saved.includes(n.id))} />
+        <SavedIcsButton list={notices.filter((n) => saved.includes(n.id))} now={now} />
       </div>
       {mode === 'month' ? <MonthCalendar events={events} now={now} /> : (
         <>
