@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dayLabel, shiftMonth, weeksOf } from '@/calendar'
-import { kstIso, type ScheduleEvent } from '@/notices'
+import { isPast, kstIso, type ScheduleEvent } from '@/notices'
 import { submittedIds } from '@/progress'
 import { useStore } from '@/store'
 import { Events } from './Events'
@@ -18,8 +18,9 @@ function Day({ date, events, now, selected, onSelect }: DayProps) {
   const submitted = submittedIds(useStore())
   const today = date === kstIso(now).slice(0, 10)
   const kinds = [
-    { kind: '마감', list: events.filter((e) => e.end) },
-    { kind: '시작', list: events.filter((e) => !e.end) },
+    { kind: '마감', name: '접수 마감', list: events.filter((e) => e.kind === 'end') },
+    { kind: '시작', name: '접수 시작', list: events.filter((e) => e.kind === 'start') },
+    { kind: '전형', name: '전형', list: events.filter((e) => e.kind === 'step') },
   ].filter((k) => k.list.length > 0)
   const number = (
     <span aria-current={today ? 'date' : undefined}
@@ -29,13 +30,13 @@ function Day({ date, events, now, selected, onSelect }: DayProps) {
   )
   const box = 'flex min-h-20 w-full flex-col items-center gap-1 px-0.5 py-1 md:min-h-24 md:items-start md:px-1.5'
   if (kinds.length === 0) return <div className={box}>{number}</div>
-  const label = [`${dayLabel(date)}${today ? ' 오늘' : ''}`, ...kinds.map((k) => `접수 ${k.kind} ${k.list.length}건 ${univsOf(k.list).join(', ')}`)].join(', ')
+  const label = [`${dayLabel(date)}${today ? ' 오늘' : ''}`, ...kinds.map((k) => `${k.name} ${k.list.length}건 ${univsOf(k.list).join(', ')}`)].join(', ')
   return (
     <button type="button" aria-label={label} aria-pressed={selected} onClick={onSelect}
       className={clsx(box, 'rounded-lg text-left hover:bg-canvas', selected && 'bg-canvas ring-2 ring-primary ring-inset')}>
       {number}
       {kinds.map(({ kind, list }) => {
-        const left = list.filter((e) => new Date(e.at) > now)
+        const left = list.filter((e) => !isPast(e, now))
         const urgent = kind === '마감' && left.some((e) => !submitted.includes(e.n.id))
         return (
           <span key={kind} className={clsx('max-w-full text-xs', left.length === 0 && 'text-ink-soft')}>
@@ -65,7 +66,7 @@ export function MonthCalendar({ events, now }: { events: ScheduleEvent[]; now: D
   const title = `${month.slice(0, 4)}년 ${monthName}`
   return (
     <>
-      <section aria-label="접수 일정 달력" className="surface p-1 md:p-4">
+      <section aria-label="접수와 전형 일정 달력" className="surface p-1 md:p-4">
         <div className="flex items-center justify-center gap-2">
           <button type="button" aria-label="이전 달" disabled={month <= months[0]} onClick={() => move(-1)} className={arrow}><ChevronLeft size={20} aria-hidden /></button>
           <h2 aria-live="polite" className="min-w-32 text-center text-lg font-bold">{title}</h2>
@@ -92,7 +93,7 @@ export function MonthCalendar({ events, now }: { events: ScheduleEvent[]; now: D
         <h3 ref={heading} tabIndex={-1} role="status" className="font-semibold">{picked ? dayLabel(picked) : monthName} 일정 {shown.length}건</h3>
         {picked && <button type="button" onClick={showMonth} className="min-h-11 rounded-lg px-2 text-sm font-semibold hover:bg-primary-soft">이 달 일정 모두 보기</button>}
       </div>
-      {shown.length > 0 ? <Events list={shown} now={now} /> : <p className="surface p-10 text-center text-ink-soft">이 달에는 접수 일정이 없습니다.</p>}
+      {shown.length > 0 ? <Events list={shown} now={now} /> : <p className="surface p-10 text-center text-ink-soft">이 달에는 일정이 없습니다.</p>}
     </>
   )
 }

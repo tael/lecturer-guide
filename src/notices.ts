@@ -2,7 +2,7 @@ import raw from './data/notices.json'
 import { DEGREES, degreesOf } from './degree'
 import { rankOf, showsFit, tagsOf } from './fit'
 import { matches } from './match'
-import { AREAS, type Course, type Interest, type Notice, type Status, type View } from './types'
+import { AREAS, type Course, type Interest, type Notice, type ProcessStep, type Status, type View } from './types'
 
 export const { checkedAt, semester, excluded } = raw
 export const notices = raw.notices as Notice[]
@@ -59,11 +59,39 @@ export const formatKst = (iso: string) =>
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(iso))
 
-export interface ScheduleEvent { n: Notice; at: string; end: boolean }
-/** 공고마다 접수 시작과 마감을 뽑아 이른 순으로 늘어놓는다 */
+/** 공고에 날짜가 적힌 전형 단계 */
+export type DatedStep = ProcessStep & { date: string }
+export const isDated = (p: ProcessStep): p is DatedStep => p.date !== undefined
+const midnight = (date: string) => `${date}T00:00:00+09:00`
+/** 전형에는 시각이 없으므로 마지막 날이 끝나야 지난 것으로 본다 */
+const stepEnd = (p: DatedStep) => new Date(Date.parse(midnight(p.endDate ?? p.date)) + DAY).toISOString()
+
+const formatDay = (date: string) =>
+  new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(midnight(date)))
+/** 전형 날짜. 기간이면 첫날과 마지막 날을 함께 적는다 */
+export const formatStepDate = (p: DatedStep) => (p.endDate && p.endDate !== p.date ? `${formatDay(p.date)} ~ ${formatDay(p.endDate)}` : formatDay(p.date))
+
+export const isStepOver = (p: DatedStep, now: Date) => new Date(stepEnd(p)) <= now
+/** 날짜가 적힌 전형 단계 중 아직 끝나지 않은 가장 이른 것 */
+export const nextStep = (n: Notice, now: Date): DatedStep | undefined =>
+  (n.process ?? []).filter(isDated).filter((p) => !isStepOver(p, now)).sort((a, b) => a.date.localeCompare(b.date))[0]
+/** 끝나지 않은 전형 단계까지 남은 날. 첫날이 지난 기간이면 진행 중이다 */
+export function stepBadge(p: DatedStep, now: Date): string {
+  const left = kstDay(new Date(midnight(p.date))) - kstDay(now)
+  if (left > 0) return `D-${left}`
+  return left === 0 ? '오늘' : '진행 중'
+}
+
+/** 일정 한 건. until 은 지난 일정으로 넘기는 시각이고, step 은 전형 일정에만 있다 */
+export interface ScheduleEvent { n: Notice; kind: 'start' | 'end' | 'step'; at: string; until: string; step?: DatedStep }
+/** 공고마다 접수 시작과 마감, 날짜가 적힌 전형 단계를 뽑아 이른 순으로 늘어놓는다 */
 export const eventsOf = (list: Notice[]): ScheduleEvent[] =>
-  list.flatMap((n) => [{ n, at: n.start, end: false }, { n, at: n.end, end: true }])
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  list.flatMap((n): ScheduleEvent[] => [
+    { n, kind: 'start', at: n.start, until: n.start },
+    { n, kind: 'end', at: n.end, until: n.end },
+    ...(n.process ?? []).filter(isDated).map((step): ScheduleEvent => ({ n, kind: 'step', at: midnight(step.date), until: stepEnd(step), step })),
+  ]).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+export const isPast = (e: ScheduleEvent, now: Date) => new Date(e.until) <= now
 
 /** 접수 중이고 마감까지 남은 날이 3일 이하인 공고. 제출 완료한 공고(submitted)는 뺀다 */
 export const isSoon = (n: Notice, now: Date, submitted: string[] = []) =>

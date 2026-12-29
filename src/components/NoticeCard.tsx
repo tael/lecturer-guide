@@ -2,13 +2,14 @@ import clsx from 'clsx'
 import { Bookmark, ChevronDown, ClipboardList, ExternalLink, GraduationCap, TriangleAlert } from 'lucide-react'
 import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
-import { checkedAgo, formatKst, needsRecheck, notices, statusOf } from '@/notices'
+import { checkedAgo, formatKst, formatStepDate, needsRecheck, nextStep, notices, statusOf, stepBadge } from '@/notices'
 import { docKey, requiredDocs } from '@/prep'
 import { progressOf } from '@/progress'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
-import { CourseItem } from './CourseItem'
+import { CourseList } from './CourseList'
 import { DeadlineBadge } from './DeadlineBadge'
+import { Facts } from './Facts'
 import { IcsButton } from './IcsButton'
 import { LinkButton } from './LinkButton'
 import { ProgressBadge } from './ProgressBadge'
@@ -107,7 +108,8 @@ export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props)
   const isUpcoming = statusOf(notice, now) === 'upcoming'
   // 지원 전에 다시 보라는 안내라 제출을 마친 공고에는 띄우지 않는다
   const stale = needsRecheck(notice, now) && progressOf(notice, store) !== 'submitted'
-  const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
+  const others = notices.find((n) => n.id === notice.id)!.courses.filter((c) => !notice.courses.includes(c))
+  const next = nextStep(notice, now)
   const strong = 'bg-primary text-white hover:bg-primary/90'
   const quiet = 'border border-line bg-white text-ink hover:bg-canvas'
   const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(CTA, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
@@ -137,6 +139,7 @@ export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props)
             <p className="text-sm font-semibold">
               {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
               <span className="block">{formatKst(notice.end)} 마감</span>
+              {next && <span className="block">다음 전형 {formatStepDate(next)} {next.step} <span className="whitespace-nowrap">{stepBadge(next, now)}</span></span>}
               <span className="block font-normal text-ink-soft">{dayLabel(notice.checkedAt)} 원문 확인</span>
             </p>
             <div className="-my-2 -mr-2 flex shrink-0 flex-col items-start">
@@ -149,10 +152,10 @@ export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props)
         <div className={clsx('mt-3 flex flex-wrap', stale ? 'gap-3' : 'gap-2')}>{isOpen && !stale ? [apply, source] : [source, apply]}</div>
       </div>
       <div className="min-w-0 border-t border-line px-4 md:border-t-0 md:border-l md:px-5">
+        <Facts notice={notice} now={now} filtered={others.length > 0} />
         <ProgressControl notice={notice} />
         {openChecklist && <Checklist notice={notice} open />}
-        <ul className="divide-y divide-line">{notice.courses.map((c) => <CourseItem key={c.name} course={c} />)}</ul>
-        {rest > 0 && <p className="mt-1 mb-3 text-sm text-ink-soft">필터로 가린 과목 {rest}개</p>}
+        <CourseList list={notice.courses} others={others} />
         {!openChecklist && <Checklist notice={notice} open={false} />}
       </div>
     </article>
