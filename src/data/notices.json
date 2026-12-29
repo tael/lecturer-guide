@@ -11,13 +11,15 @@
       "end": "2026-12-31T12:00:00+09:00",
       "applyUrl": "https://apply.dankook.ac.kr/",
       "sourceUrl": "https://www.dankook.ac.kr/web/kor/apply_noti?p_p_id=dku_bbs_web_BbsPortlet&p_p_lifecycle=0&_dku_bbs_web_BbsPortlet_action=view_message&_dku_bbs_web_BbsPortlet_bbsMessageId=189557",
-      "how": "온라인 접수와 이메일 서류 제출을 마감 전에 모두 마쳐야 접수 완료",
+      "how": "서류 제출 이메일은 죽전 recruit_lec@dankook.ac.kr, 천안 apply_lec@dankook.ac.kr",
+      "cautions": [
+        "온라인 접수와 이메일 서류 제출을 마감 전에 모두 마쳐야 접수 완료",
+        "캠퍼스 구분 없이 한 분야에만 지원 가능, 초빙분야 교차 접수 불가"
+      ],
       "requirements": [
         "초빙분야별 최소 학위 충족",
         "대학교원 자격기준의 강사 자격 충족",
         "2027-03-01 기준 만 65세 미만",
-        "캠퍼스 구분 없이 한 분야에만 지원 가능, 초빙분야 교차 접수 불가",
-        "서류 제출 이메일은 죽전 recruit_lec@dankook.ac.kr, 천안 apply_lec@dankook.ac.kr",
         "서류는 항목마다 과거에서 최신 순으로 정렬해 PDF 하나로 결합",
         "증명서는 제출일로부터 3개월 이내 발급, 영문 외 외국어 증명서는 국문 번역본 첨부",
         "연구업적은 2023-09-01부터 2026-12-23까지 게재된 것만 최대 5개 입력(학위논문은 개수에서 제외)",
@@ -129,6 +131,7 @@
       "applyUrl": "https://jnue.korus.kr/",
       "sourceUrl": "https://www.jnue.kr/portal/jnue/bbs/view.do?menuId=M0006000100010000&boardSeq=16457",
       "how": "온라인시스템 접수",
+      "cautions": [],
       "requirements": [
         "과목별 해당 전공 학위 충족"
       ],
@@ -197,14 +200,17 @@
       "end": "2027-01-08T17:00:00+09:00",
       "applyUrl": "http://dnue.korus.kr",
       "sourceUrl": "https://www.dnue.ac.kr/kor/CMS/Board/Board.do?mCode=MN168&mgr_seq=1&mode=view&board_seq=19331",
-      "how": "온라인시스템 회원가입 후 신청, 접수 기간 안에 서류 제출까지 마쳐야 하며 추가 접수 없음",
+      "how": "온라인시스템 회원가입 후 신청",
+      "cautions": [
+        "접수 기간 안에 서류 제출까지 마쳐야 하며 추가 접수 없음",
+        "서류가 미비하면 별도 통보 없이 심사에서 제외"
+      ],
       "requirements": [
         "대학교원 자격기준 충족",
         "국가공무원법 제33조 결격사유가 없는 사람",
         "임용기간 만료일 기준 만 65세 이하",
         "과목별 세부 자격은 공고문에서 확인",
         "파일은 PDF로만 업로드",
-        "서류가 미비하면 별도 통보 없이 심사에서 제외",
         "외국어 증명서는 지원자가 서명하거나 날인한 번역문 첨부",
         "강의시간은 학부와 교육대학원을 합해 주당 6시간 이하가 원칙"
       ],
@@ -280,6 +286,7 @@
       "applyUrl": "http://dnue.korus.kr",
       "sourceUrl": "https://www.dnue.ac.kr/kor/CMS/Board/Board.do?mCode=MN168&mgr_seq=1&mode=view&board_seq=19320",
       "how": "온라인시스템 회원가입 후 신청",
+      "cautions": [],
       "requirements": [
         "대학교원 자격기준 충족",
         "임용기간 만료일 기준 만 65세 이하"
@@ -409,13 +416,17 @@
       "end": "2027-01-04T16:00:00+09:00",
       "applyUrl": "https://recruit.inu.ac.kr:8882/nx/",
       "sourceUrl": "https://www.inu.ac.kr/bbs/professor/1404/435181/artclView?layout=unknown",
-      "how": "온라인 채용시스템에서 최종 제출까지 마쳐야 접수 완료, 직급이나 분야를 중복 지원하면 모두 무효",
+      "how": "온라인 채용시스템에서 접수",
+      "cautions": [
+        "최종 제출까지 마쳐야 접수 완료",
+        "직급이나 분야를 중복 지원하면 모두 무효",
+        "필수서류를 내지 않으면 자격 미달 처리될 수 있음"
+      ],
       "requirements": [
         "박사학위 소지자 또는 대학교원 자격기준의 강사 자격 충족",
         "2027-03-01 기준 만 65세 미만",
         "과목별 별도 자격 충족",
         "우편·이메일·팩스·방문 제출은 인정하지 않음",
-        "필수서류를 내지 않으면 자격 미달 처리될 수 있음",
         "외국어 서류는 국문 번역본을 붙이고 하단에 자필 서명(학과가 인정하면 외국어 서류도 가능)",
         "인천대 강사·비전임교원으로 재직 중이거나 재직 예정이면 공고문의 지원 제한 확인",
         "외국인은 체류자격 필요, 외국인등록증 또는 유효 비자 사본 제출"
@@ -572,15 +583,18 @@
       "end": "2026-12-31T11:00:00+09:00",
       "applyUrl": "https://swis.swu.ac.kr/json/aps/emplyInstrMain.jsp",
       "sourceUrl": "https://www.swu.ac.kr/bbs/swu/260/139523/artclView.do",
-      "how": "인터넷 접수만 가능, 마감 전에 최종 지원까지 마쳐야 심사 대상",
+      "how": "인터넷 접수만 가능",
+      "cautions": [
+        "마감 전에 최종 지원까지 마쳐야 심사 대상",
+        "강사와 비전임교원 중 한 직급에만 지원 가능",
+        "증빙서류가 빠지거나 잘못된 파일을 올리면 심사에서 제외"
+      ],
       "requirements": [
         "대학교원 자격기준 충족",
         "2027-03-01 기준 만 65세 미만",
         "현재 서울여대 임용 중인 강사는 지원 불가",
         "학기당 주 6시간 안에서 복수 지원 가능",
-        "강사와 비전임교원 중 한 직급에만 지원 가능",
         "우편·이메일·방문 접수 불가",
-        "증빙서류가 빠지거나 잘못된 파일을 올리면 심사에서 제외",
         "대학 강의경력 증빙도 최근 6개월 이내 발급",
         "영어 외 외국어 서류는 본인이 서명하거나 날인하고 번역문 첨부"
       ],

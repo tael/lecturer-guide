@@ -131,6 +131,21 @@ test('단국대 접수 주의사항과 대구교대 학부 준비 서류가 화�
   expect(card(/학부 교육학과/).getByLabelText(/주요 연구실적물 개요/)).toBeInTheDocument()
 })
 
+test('탈락 위험 주의사항은 접힌 영역 밖에 한 번만 보이고 없는 공고에는 자리도 없다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'all' })
+  render(<App />)
+  for (const n of notices) {
+    const card = within(screen.getByRole('article', { name: `${n.univ} ${n.unit}` }))
+    for (const c of n.cautions) expect(card.getByText(c).closest('details')).toBeNull()
+    expect(card.queryAllByText('접수 주의사항')).toHaveLength(n.cautions.length > 0 ? 1 : 0)
+  }
+  const cautions = (id: string) => notices.find((n) => n.id === id)!.cautions.join()
+  expect(cautions('dankook')).toMatch(/이메일 서류 제출.*교차 접수 불가/)
+  expect(cautions('inu')).toMatch(/최종 제출.*중복 지원하면 모두 무효/)
+  expect(cautions('swu')).toMatch(/최종 지원.*한 직급에만/)
+})
+
 test('추천 과목과 전체 과목 수가 유지된다', () => {
   expect([coursesIn('fit').length, coursesIn('all').length]).toEqual([13, 54])
   expect(search(notices, all, at('2026-12-29T12:00:00')).flatMap((n) => n.courses)).toHaveLength(54)
