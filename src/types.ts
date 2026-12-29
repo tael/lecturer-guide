@@ -8,6 +8,9 @@ export interface ConditionalDoc { doc: string; note?: string }
 export interface Notice {
   id: string; univ: string; unit: string; region: string; start: string; end: string
   applyUrl: string; sourceUrl: string; how: string; cautions: string[]; requirements: string[]; docs: string[]; conditionalDocs?: ConditionalDoc[]; courses: Course[]
+  /** 접수가 끝나려면 따로 마쳐야 하는 단계. 한 번에 끝나는 공고에는 적지 않는다 */
+  steps?: string[]
 }
+export type Progress = 'preparing' | 'submitted'
 export type Status = 'open' | 'upcoming' | 'closed'
 export type View = 'fit' | 'all'

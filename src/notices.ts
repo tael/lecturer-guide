@@ -34,13 +34,13 @@ export const formatKst = (iso: string) =>
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(iso))
 
-/** 접수 중이고 마감까지 남은 날이 3일 이하인 공고 */
-export const isSoon = (n: Notice, now: Date) =>
-  statusOf(n, now) === 'open' && kstDay(new Date(n.end)) - kstDay(now) <= 3
+/** 접수 중이고 마감까지 남은 날이 3일 이하인 공고. 제출 완료한 공고(submitted)는 뺀다 */
+export const isSoon = (n: Notice, now: Date, submitted: string[] = []) =>
+  !submitted.includes(n.id) && statusOf(n, now) === 'open' && kstDay(new Date(n.end)) - kstDay(now) <= 3
 
 export const SOON = '마감 임박'
 /** 접수 상태 필터. 이름이 화면에 그대로 보인다. 접수 중에는 마감 임박도 들어간다 */
-export const STATUSES: Record<string, (n: Notice, now: Date) => boolean> = {
+export const STATUSES: Record<string, (n: Notice, now: Date, submitted?: string[]) => boolean> = {
   [SOON]: isSoon,
   '접수 중': (n, now) => statusOf(n, now) === 'open',
   '접수 예정': (n, now) => statusOf(n, now) === 'upcoming',
@@ -54,7 +54,7 @@ export function splitNote(note: string): { code: string; rest: string[] } {
 }
 
 export type Sort = 'fit' | 'deadline'
-export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort }
+export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort; submitted?: string[] }
 
 /** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
@@ -66,7 +66,7 @@ const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
  */
 export function search(list: Notice[], f: Filter, now: Date): Notice[] {
   return list
-    .filter((n) => !f.status || STATUSES[f.status](n, now))
+    .filter((n) => !f.status || STATUSES[f.status](n, now, f.submitted))
     .filter((n) => !f.region || n.region.split('·').includes(f.region))
     .map((n) => ({
       ...n,

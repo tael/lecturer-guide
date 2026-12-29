@@ -8,6 +8,7 @@ import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
 import hero from './assets/hero.webp'
 import { checkedAt, excluded, notices, search, semester, SOON, type Filter, type Sort } from './notices'
+import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Notice, View } from './types'
 
@@ -38,8 +39,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('list')
   const [filter, setFilter] = useState(NO_FILTER)
   const [sort, setSort] = useState<Sort>('fit')
-  const { saved, view, hidden, setView, setHidden } = useStore()
-  const conditions = { ...filter, view, hidden, sort }
+  const store = useStore()
+  const { saved, view, hidden, setView, setHidden } = store
+  const conditions = { ...filter, view, hidden, sort, submitted: submittedIds(store) }
   const list = search(notices, conditions, now)
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
   const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
