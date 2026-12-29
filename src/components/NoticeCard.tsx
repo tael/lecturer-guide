@@ -6,6 +6,7 @@ import { useStore } from '@/store'
 import type { Notice } from '@/types'
 import { CourseItem } from './CourseItem'
 import { DeadlineBadge } from './DeadlineBadge'
+import { IcsButton } from './IcsButton'
 import { ProgressBadge } from './ProgressBadge'
 import { ProgressControl } from './ProgressControl'
 
@@ -101,10 +102,13 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
               <p className="text-sm text-ink-soft">{notice.unit} · {notice.region}</p>
             </div>
           </div>
-          <p className="mt-1 text-sm font-semibold">
-            {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
-            <span className="block">{formatKst(notice.end)} 마감</span>
-          </p>
+          <div className="mt-1 flex items-center justify-between gap-1">
+            <p className="text-sm font-semibold">
+              {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
+              <span className="block">{formatKst(notice.end)} 마감</span>
+            </p>
+            {(isOpen || isUpcoming) && <IcsButton notice={notice} className="-my-2 -mr-2" />}
+          </div>
         </div>
         <Cautions list={notice.cautions} />
         <div className="mt-3 flex gap-2">{isOpen ? [apply, source] : [source, apply]}</div>
