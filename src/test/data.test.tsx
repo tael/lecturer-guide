@@ -40,6 +40,20 @@ test('인문, 사회·경영, 외국어, 교양 지원자가 자기 계열 과�
   }
 })
 
+test('예체능, 공학·IT, 의약·보건, 자연 지원자와 겸임 지원자가 자기 공고를 찾을 수 있다', () => {
+  for (const area of ['예체능', '공학·IT', '의약·보건', '자연'] as const) {
+    expect(notices.some((n) => n.courses.some((c) => c.area === area)), area).toBe(true)
+  }
+  const adjunct = notices.filter((n) => n.jobType.includes('겸임'))
+  expect(adjunct.length).toBeGreaterThan(0)
+  // 겸임은 본직 요건을 모르면 지원할 수 있는지 판단할 수 없다
+  for (const n of adjunct) expect(n.requirements.some((r) => /소속기관|본직|재직/.test(r)), n.id).toBe(true)
+})
+
+test('한 공고 안에서 과목 이름이 겹치지 않는다', () => {
+  for (const n of notices) expect(new Set(n.courses.map((c) => c.name)).size, n.id).toBe(n.courses.length)
+})
+
 test('모든 공고는 접수 기간이 바르고 대학 공고로 연결되며, 실은 대학은 제외 목록에 없다', () => {
   for (const n of notices) {
     expect(Date.parse(n.start), n.id).toBeLessThan(Date.parse(n.end))
