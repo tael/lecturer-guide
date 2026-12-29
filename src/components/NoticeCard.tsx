@@ -10,7 +10,7 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
   const { done, toggleDone } = useStore()
   const count = notice.docs.filter((d) => done.includes(`${notice.id}:${d}`)).length
   return (
-    <details open={open} className="group/check mt-3 border-t border-line pt-1">
+    <details open={open} className={clsx('group/check border-line', open ? 'mb-2 border-b pb-3' : 'mt-3 border-t pt-1')}>
       <summary className="flex min-h-12 items-center gap-2 font-semibold">
         지원 자격과 준비 서류
         {notice.docs.length > 0 && <span className="text-sm font-medium text-ink-soft">{count}/{notice.docs.length} 준비</span>}
@@ -58,7 +58,7 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
   return (
     <article id={`notice-${notice.id}`} aria-label={`${notice.univ} ${notice.unit}`} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-card md:grid md:grid-cols-[16.5rem_1fr] md:gap-8 md:p-6">
       <div className="md:sticky md:top-6 md:self-start">
-        <div className="flex items-center justify-between gap-3">
+        <div className="-mt-2 flex items-center justify-between gap-3">
           <DeadlineBadge notice={notice} now={now} />
           <button type="button" aria-pressed={isSaved} onClick={() => toggleSaved(notice.id)}
             className={clsx('-mr-2 flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold hover:bg-canvas', isSaved ? 'text-primary' : 'text-ink-soft')}>
@@ -74,9 +74,10 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
         <div className="mt-4 flex gap-2">{isOpen ? [apply, source] : [source, apply]}</div>
       </div>
       <div className="mt-4 min-w-0 border-t border-line pt-2 md:mt-0 md:border-0 md:pt-0">
+        {openChecklist && <Checklist notice={notice} open />}
         <ul className="divide-y divide-line">{notice.courses.map((c) => <CourseItem key={c.name} course={c} />)}</ul>
         {rest > 0 && <p className="mt-1 text-sm text-ink-soft">필터로 가린 과목 {rest}개</p>}
-        <Checklist notice={notice} open={openChecklist} />
+        {!openChecklist && <Checklist notice={notice} open={false} />}
       </div>
     </article>
   )
