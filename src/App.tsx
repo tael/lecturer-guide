@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { sortFor, useAddress, type Address, type Tab } from './address'
+import { MAX_COMPARE, sortFor, useAddress, type Address, type Tab } from './address'
+import { CompareBoard } from './components/CompareBoard'
+import { CompareTray, type Refused } from './components/CompareTray'
 import { Filters, HideToggles, PickedChips, SortSelect, StatusChips } from './components/Filters'
 import { InterestPrompt, InterestSelect } from './components/InterestPicker'
 import { NoResult } from './components/NoResult'
@@ -45,12 +47,17 @@ function focusCard(id: string) {
   card?.focus({ preventScroll: true })
 }
 
-interface CardsProps { list: Notice[]; now: Date; empty?: string; openChecklist?: boolean; onToggleSaved?: (id: string) => void }
+interface CardsProps { list: Notice[]; now: Date; compare: string[]; onCompare: (n: Notice) => void; empty?: string; openChecklist?: boolean; onToggleSaved?: (id: string) => void }
 
-function Cards({ list, now, empty, openChecklist = false, onToggleSaved }: CardsProps) {
+function Cards({ list, now, compare, onCompare, empty, openChecklist = false, onToggleSaved }: CardsProps) {
   if (list.length === 0) return <p className="surface p-10 text-center text-ink-soft">{empty}</p>
-  return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} onToggleSaved={onToggleSaved} />)}</div>
+  return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} compared={compare.includes(n.id)} onCompare={onCompare} openChecklist={openChecklist} onToggleSaved={onToggleSaved} />)}</div>
 }
+
+const conditionsOf = (a: Address) => JSON.stringify({ ...a, notice: '', compare: [], board: false })
+/** 비교할 공고나 비교 창만 바뀐 것인지. 탭이나 조건이 함께 바뀌었으면 아니다 */
+const isCompareChange = (a: Address, b: Address) =>
+  (a.board !== b.board || a.compare.join() !== b.compare.join()) && conditionsOf(a) === conditionsOf(b)
 
 /** 목록 아래에 접어 두는 묶음 */
 function Fold({ title, className, children }: { title: string; className: string; children: ReactNode }) {
@@ -68,14 +75,14 @@ function Fold({ title, className, children }: { title: string; className: string
 export default function App() {
   const now = useNow()
   const { address, change, changeInterest } = useAddress()
-  const { tab, query, area, region, jobType, degree, field, status, sort, view, hidden, notice } = address
+  const { tab, query, area, region, jobType, degree, field, status, sort, view, hidden, notice, compare, board } = address
   const filter: FilterState = { query, area, region, jobType, degree, field, status }
   const store = useStore()
   const { saved, interest } = store
   const fit = showsFit(interest)
   // 보는 동안 마감되거나 제출 완료로 바꾼 공고는 그 자리에 두고, 탭이나 조건을 바꿀 때 옮기거나 뺀다
   const [listed, setListed] = useState(() => ({ address, since: now, submitted: submittedIds(store) }))
-  if (listed.address !== address) setListed({ address, since: now, submitted: submittedIds(store) })
+  if (listed.address !== address) setListed(isCompareChange(listed.address, address) ? { ...listed, address } : { address, since: now, submitted: submittedIds(store) })
   const { since, submitted } = listed
   const conditions = { ...filter, view, hidden, sort, interest, submitted }
   const list = search(notices, conditions, now, since)
@@ -105,9 +112,34 @@ export default function App() {
     const target = next ? document.getElementById(`notice-${next.id}`) : savedCards.current
     target?.focus({ preventScroll: true })
   }
+  const compared = compare.flatMap((id) => notices.find((n) => n.id === id) ?? [])
+  const [refused, setRefused] = useState<Refused>()
+  const setCompare = (ids: string[]) => { setRefused(undefined); change({ compare: ids }) }
+  const toggleCompare = (n: Notice) => {
+    if (compare.includes(n.id)) setCompare(compare.filter((id) => id !== n.id))
+    else if (compare.length < MAX_COMPARE) setCompare([...compare, n.id])
+    else setRefused((r) => ({ univ: n.univ, times: (r?.times ?? 0) + 1 }))
+  }
+  const focusList = () => (tab === 'saved' ? savedCards : count).current?.focus({ preventScroll: true })
+  const clearCompare = () => { flushSync(() => setCompare([])); focusList() }
+  const openBoard = () => { setRefused(undefined); change({ board: true }) }
+  // 창을 닫으면 비교하기 버튼으로, 남은 공고가 적어 버튼이 없으면 목록으로 초점을 돌려준다
+  const closeBoard = (patch: Partial<Address> = {}) => {
+    flushSync(() => change({ ...patch, board: false }))
+    const opener = document.getElementById('open-compare')
+    if (opener) opener.focus()
+    else focusList()
+  }
+  const removeCompared = (id: string) => {
+    const rest = compare.filter((x) => x !== id)
+    if (rest.length > 0) setCompare(rest)
+    else closeBoard({ compare: [] })
+  }
+  const cards = { now, compare, onCompare: toggleCompare }
+  const tray = tab !== 'schedule' && compared.length > 0
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-28 md:px-6 md:pb-16">
+    <div className={clsx('mx-auto max-w-6xl px-4 md:px-6', tray ? 'pb-56 md:pb-40' : 'pb-28 md:pb-16')}>
       <header className="surface relative my-3 flex min-h-24 items-center justify-between gap-4 overflow-hidden px-4 md:my-4 md:min-h-36 md:px-6">
         <img src={hero} alt="" className="absolute inset-y-0 right-0 h-full w-1/2 object-cover object-[50%_60%] mask-l-from-40% lg:w-3/5" />
         <div className="relative max-w-44 md:max-w-none">
@@ -145,11 +177,11 @@ export default function App() {
             <PickedChips value={filter} onRemove={relax} />
             {noInterest && active.length > 0 && <p className="mb-2 text-sm text-ink-soft">지금은 {interest} 계열 공고가 없어 다른 계열 공고를 보여 드립니다.</p>}
             <div>
-              {list.length > 0 ? <Cards list={shown} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
+              {list.length > 0 ? <Cards {...cards} list={shown} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
                 <NoResult filter={conditions} now={now} onWiden={({ area, region, jobType, degree, field, status, view, hidden }) => relax({ area, region, jobType, degree, field, status, view, hidden })} />
               )}
             </div>
-            {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards list={closed} now={now} /></Fold>}
+            {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards {...cards} list={closed} /></Fold>}
             <Fold title={`확인했지만 제외한 대학 ${excluded.length}곳`} className={closed.length > 0 ? 'mt-1' : 'mt-6'}>
               <ul className="space-y-2 text-sm text-ink-soft">{excluded.map((x) => <li key={x.univ}><b className="font-semibold text-ink">{x.univ}</b> {x.reason}</li>)}</ul>
             </Fold>
@@ -161,11 +193,13 @@ export default function App() {
             {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={(n) => focusCard(n.id)} />}
             <SharedDocs list={savedList} now={now} />
             <div ref={savedCards} tabIndex={-1}>
-              <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." onToggleSaved={unsave} />
+              <Cards {...cards} openChecklist list={savedList} empty="저장한 공고가 없습니다." onToggleSaved={unsave} />
             </div>
           </>
         )}
       </main>
+      {tray && <CompareTray list={compared} refused={refused} onOpen={openBoard} onClear={clearCompare} />}
+      {board && <CompareBoard list={compared} now={now} onRemove={removeCompared} onClose={() => closeBoard()} />}
       <footer className="mt-8 text-sm text-ink-soft">공고 목록은 {checkedAt} 확인 기준. 접수 일정과 과목은 바뀔 수 있으니 지원 전 공고 원문을 확인하세요.</footer>
     </div>
   )

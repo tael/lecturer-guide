@@ -3,8 +3,8 @@ import { Check, Link2 } from 'lucide-react'
 import { noticeUrl } from '@/address'
 import type { Notice } from '@/types'
 
-/** 공고 하나로 바로 가는 링크를 복사하는 버튼. 복사가 막힌 브라우저에서는 주소를 띄워 직접 복사하게 한다 */
-export function LinkButton({ notice: n }: { notice: Notice }) {
+/** 주소를 복사하는 버튼. 복사가 막힌 브라우저에서는 주소를 띄워 직접 복사하게 한다. label 은 버튼 이름, done 은 복사한 뒤 읽히는 문장 */
+export function CopyLink({ url, label, title = label, done }: { url: string; label: string; title?: string; done: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -12,7 +12,6 @@ export function LinkButton({ notice: n }: { notice: Notice }) {
     return () => clearTimeout(t)
   }, [copied])
   const copy = async () => {
-    const url = noticeUrl(n.id)
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -23,11 +22,16 @@ export function LinkButton({ notice: n }: { notice: Notice }) {
   const Icon = copied ? Check : Link2
   return (
     <>
-      <button type="button" aria-label={`${n.univ} ${n.unit} 링크 복사`} title="공고 링크 복사" onClick={copy}
+      <button type="button" aria-label={label} title={title} onClick={copy}
         className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-ink-soft hover:bg-canvas hover:text-ink">
         <Icon size={18} aria-hidden />{copied ? '복사됨' : '링크'}
       </button>
-      <span role="status" className="sr-only">{copied && '공고 링크를 복사했습니다'}</span>
+      <span role="status" className="sr-only">{copied && done}</span>
     </>
   )
 }
+
+/** 공고 하나로 바로 가는 링크를 복사하는 버튼 */
+export const LinkButton = ({ notice: n }: { notice: Notice }) => (
+  <CopyLink url={noticeUrl(n.id)} label={`${n.univ} ${n.unit} 링크 복사`} title="공고 링크 복사" done="공고 링크를 복사했습니다" />
+)
