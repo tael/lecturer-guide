@@ -1,5 +1,6 @@
 import raw from './data/notices.json'
 import { rankOf, tagsOf } from './fit'
+import { matches } from './match'
 import type { Course, Notice, Status, View } from './types'
 
 export const { checkedAt, semester, excluded } = raw
@@ -53,23 +54,27 @@ const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
  * 추천 보기에서는 적합도가 높은 공고와 과목이 먼저 온다. 분야를 직접 고르면 가리기는 적용하지 않는다
  */
 export function search(list: Notice[], f: Filter, now: Date): Notice[] {
-  const q = f.query.trim().toLowerCase()
   return list
     .filter((n) => !f.region || n.region.split('·').includes(f.region))
-    .map((n) => {
-      const whole = `${n.univ} ${n.unit} ${n.region}`.toLowerCase().includes(q)
-      return {
-        ...n,
-        courses: n.courses
-          .filter((c) =>
-            inView(c, f.view) &&
-            (f.field ? c.field === f.field : !f.hidden.includes(c.field)) &&
-            (whole || `${c.name} ${c.field} ${c.note} ${tagsOf(c).join(' ')}`.toLowerCase().includes(q)))
-          .sort((a, b) => (f.view === 'fit' ? rankOf(a) - rankOf(b) : 0)),
-      }
-    })
+    .map((n) => ({
+      ...n,
+      courses: n.courses
+        .filter((c) =>
+          inView(c, f.view) &&
+          (f.field ? c.field === f.field : !f.hidden.includes(c.field)) &&
+          matches(f.query, n.univ, [n.unit, n.region, c.name, c.field, c.note, ...tagsOf(c)]))
+        .sort((a, b) => (f.view === 'fit' ? rankOf(a) - rankOf(b) : 0)),
+    }))
     .filter((n) => n.courses.length > 0)
     .sort((a, b) =>
       Number(statusOf(a, now) === 'closed') - Number(statusOf(b, now) === 'closed') ||
       (f.view === 'fit' ? best(a) - best(b) : 0) || Date.parse(a.end) - Date.parse(b.end))
+}
+
+/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고 */
+export function widen(list: Notice[], f: Filter, now: Date): { filter: Filter; found: Notice[] } | undefined {
+  const base: Filter = { ...f, view: 'all', field: '' }
+  return [base, { ...base, hidden: [] }, { ...base, hidden: [], region: '' }]
+    .map((filter) => ({ filter, found: search(list, filter, now) }))
+    .find((r) => r.found.length > 0)
 }

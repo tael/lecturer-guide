@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import clsx from 'clsx'
-import { Eye, EyeOff, Search } from 'lucide-react'
+import { Eye, EyeOff, Search, X } from 'lucide-react'
 import { HIDEABLE, coursesIn, fieldsIn, notices } from '@/notices'
 import { useStore } from '@/store'
 import type { View } from '@/types'
@@ -47,6 +48,7 @@ interface Props { value: FilterState; onChange: (v: Partial<FilterState>) => voi
 /** 두 줄 필터. 좁은 화면은 분야와 지역이 한 줄로 이어지고, 넓은 화면은 지역이 검색창 옆으로 올라간다 */
 export function Filters({ value, onChange, onView }: Props) {
   const view = useStore((s) => s.view)
+  const input = useRef<HTMLInputElement>(null)
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <div role="group" aria-label="보기" className="flex rounded-lg bg-line p-0.5">
@@ -57,10 +59,17 @@ export function Filters({ value, onChange, onView }: Props) {
           </button>
         ))}
       </div>
-      <label className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 focus-within:outline-2 focus-within:outline-primary">
-        <Search size={16} aria-hidden className="shrink-0 text-ink-soft" /><span className="sr-only">검색</span>
-        <input type="search" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="과목, 대학 검색" className="w-full min-w-0 outline-none placeholder:text-[13px]" />
-      </label>
+      <div className="flex min-h-11 min-w-0 flex-1 basis-full items-center rounded-lg border border-line bg-white pl-2.5 focus-within:outline-2 focus-within:outline-primary sm:basis-0">
+        <Search size={16} aria-hidden className="mr-1.5 shrink-0 text-ink-soft" />
+        <input ref={input} type="search" aria-label="검색" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="예: 서울여대, 교육공학, 인천"
+          className="min-h-10 w-full min-w-0 outline-none placeholder:text-[13px] [&::-webkit-search-cancel-button]:hidden" />
+        {value.query && (
+          <button type="button" aria-label="검색어 지우기" onClick={() => { onChange({ query: '' }); input.current?.focus() }}
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:text-ink">
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </div>
       <div className="scroll-fade -mx-4 flex w-[calc(100%+2rem)] gap-4 lg:contents">
         <Chips label="분야" all="전체 분야" options={fieldsIn(view)} value={value.field} onChange={(field) => onChange({ field })}
           className="lg:scroll-fade lg:order-2 lg:-mx-4 lg:w-[calc(100%+2rem)]" />
