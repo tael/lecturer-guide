@@ -2,11 +2,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
 import { degreesOf } from '@/degree'
+import { hoursOf, splitCourses } from '@/facts'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
 import { deadlineIcs } from '@/ics'
 import { matches } from '@/match'
-import { badge, coursesIn, facetCounts, needsRecheck, NO_FILTER, notices, search, splitNote, statusOf, widen } from '@/notices'
+import { badge, coursesIn, eventsOf, facetCounts, isPast, needsRecheck, nextStep, NO_FILTER, notices, search, splitNote, statusOf, stepBadge, widen } from '@/notices'
 import { sharedGroups } from '@/prep'
 import { useStore } from '@/store'
 
@@ -360,6 +361,9 @@ test('달력에서 날짜를 골라 일정을 보고 공고별, 저장 전체 �
     expect(counts).toEqual([1, 2])
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }))
     expect(screen.getByRole('button', { name: '1월 8일, 접수 마감 2건 대구교육대학교' })).toBeInTheDocument()
+    // 전형 날짜가 2월에도 있어 그 달까지 넘어간다
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }))
+    expect(screen.getByRole('button', { name: '2월 4일, 전형 1건 단국대학교' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '다음 달' })).toBeDisabled()
   } finally {
     create.mockRestore()
@@ -701,6 +705,68 @@ test('결과 보기를 누르면 조건 묶음을 먼저 접고 나서 결과 �
   fireEvent.click(screen.getByRole('button', { name: /^결과 \d+건 보기$/ }))
   expect(count).toHaveFocus()
   expect(expanded).toEqual(['false'])
+})
+
+test('카드의 정보 칸은 늘 같은 순서이고, 공고에 없는 값은 없다고 적는다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '' })
+  const courses = dankook.courses.map((c) => ({ ...c, hours: undefined }))
+  notices.push({ ...dankook, id: 'bare', univ: '빈칸대학교', courses, pay: undefined, benefits: undefined, term: undefined, process: undefined })
+  try {
+    render(<App />)
+    const cells = (name: RegExp) =>
+      [...within(screen.getByRole('article', { name })).getByLabelText('모집 조건').children].map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent])
+    const none = '공고에 없음'
+    expect(cells(/빈칸대학교/)).toEqual([['주당 시수', none], ['보수·처우', none], ['모집 유형', '강사'], ['임용 기간', none], ['전형 일정', none]])
+    const filled = cells(/단국대학교/)
+    expect(filled.map(([k]) => k)).toEqual(['주당 시수', '보수·처우', '모집 유형', '임용 기간', '전형 일정'])
+    expect(filled[0][1]).toBe('과목별 2-6시수')
+    expect(filled[4][1]).toContain('서류심사날짜는 공고에 없음')
+  } finally {
+    notices.pop()
+  }
+  const [a, b] = dankook.courses
+  expect(hoursOf([{ ...a, hours: 3 }, { ...b, hours: undefined }])).toEqual({ text: '3시수', missing: 1 })
+})
+
+test('다음 전형은 마지막 날이 끝날 때까지 보이고 일정 탭에도 나온다', () => {
+  const n = { ...dankook, process: [{ step: '발표', date: '2027-01-20' }, { step: '면접', date: '2027-01-05', endDate: '2027-01-07' }, { step: '등록', note: '추후 안내' }] }
+  const next = (s: string) => { const p = nextStep(n, at(s)); return p && [p.step, stepBadge(p, at(s))] }
+  expect(next('2027-01-04T23:59:00')).toEqual(['면접', 'D-1'])
+  expect(next('2027-01-05T00:00:00')).toEqual(['면접', '오늘'])
+  expect(next('2027-01-07T23:59:00')).toEqual(['면접', '진행 중'])
+  expect(next('2027-01-08T00:00:00')).toEqual(['발표', 'D-12'])
+  expect(next('2027-01-21T00:00:00')).toBeUndefined()
+  expect(eventsOf([n]).filter((e) => !isPast(e, at('2027-01-07T23:59:00'))).map((e) => e.step?.step)).toEqual(['면접', '발표'])
+
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '' })
+  const first = visit('')
+  expect(within(screen.getByRole('article', { name: /서울여자대학교/ })).getByText(/^다음 전형/)).toHaveTextContent('임용 예정자 발표 D-17')
+  first.unmount()
+  visit('?tab=schedule')
+  expect(screen.getByText('임용 예정자 발표')).toBeInTheDocument()
+})
+
+test('과목이 많으면 조건에 맞는 과목부터 보이고 나머지는 접으며, 거른 과목도 펴서 볼 수 있다', async () => {
+  const { first, more } = splitCourses(dankook.courses)
+  expect([...first, ...more]).toEqual(dankook.courses)
+  expect(splitCourses(dankook.courses.slice(0, 6)).more).toEqual([])
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '' })
+  const whole = visit('')
+  const card = () => within(screen.getByRole('article', { name: /단국대학교/ }))
+  const list = (name: string) => card().getByText(name).closest('ul')!
+  expect(list(first[0].name).closest('details')).toBeNull()
+  expect(list(more[0].name).closest('details')).not.toHaveAttribute('open')
+  whole.unmount()
+
+  const target = dankook.courses.at(-1)!
+  visit(`?q=${encodeURIComponent(target.name)}`)
+  expect(list(target.name).closest('details')).toBeNull()
+  expect(card().queryByText(first[0].name)).toBeNull()
+  fireEvent.click(card().getByText(`조건에 맞지 않는 과목 ${dankook.courses.length - 1}개`))
+  expect(await card().findByText(first[0].name)).toBeInTheDocument()
 })
 
 test('예전 단일 값 주소에 조건을 더해 공유하고 칩으로 하나씩 지우며, 좁은 화면의 묶음은 접혀 있다', () => {
