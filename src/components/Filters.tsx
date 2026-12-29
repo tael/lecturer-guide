@@ -1,12 +1,10 @@
 import { useRef } from 'react'
 import clsx from 'clsx'
 import { Eye, EyeOff, Search, X } from 'lucide-react'
-import { HIDEABLE, STATUSES, coursesIn, fieldsIn, notices, type Sort } from '@/notices'
-import { useStore } from '@/store'
+import { HIDEABLE, REGIONS, STATUSES, coursesIn, fieldsIn, type Sort } from '@/notices'
 import type { View } from '@/types'
 
 const VIEWS: { id: View; label: string }[] = [{ id: 'fit', label: '교육공학 추천' }, { id: 'all', label: '전체 보기' }]
-const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
 
 interface ChipsProps { label: string; all: string; options: string[]; value: string; onChange: (v: string) => void; className?: string }
 
@@ -40,15 +38,14 @@ export function SortSelect({ value, onChange }: { value: Sort; onChange: (sort: 
 }
 
 /** 전체 보기에서 관심 없는 분야를 가리는 버튼 */
-export function HideToggles() {
-  const { hidden, toggleHidden } = useStore()
+export function HideToggles({ hidden, onChange }: { hidden: string[]; onChange: (hidden: string[]) => void }) {
   return (
     <div role="group" aria-label="분야 가리기" className="flex gap-x-3">
       {HIDEABLE.map((f) => {
         const on = hidden.includes(f)
         const Icon = on ? EyeOff : Eye
         return (
-          <button key={f} type="button" aria-pressed={on} onClick={() => toggleHidden(f)} className={clsx('flex min-h-11 items-center gap-1 text-[13px] font-medium', on ? 'text-ink' : 'text-ink-soft hover:text-ink')}>
+          <button key={f} type="button" aria-pressed={on} onClick={() => onChange(on ? hidden.filter((h) => h !== f) : [...hidden, f])} className={clsx('flex min-h-11 items-center gap-1 text-[13px] font-medium', on ? 'text-ink' : 'text-ink-soft hover:text-ink')}>
             <Icon size={15} aria-hidden />{f} {on ? '가림' : '가리기'}
           </button>
         )
@@ -58,11 +55,10 @@ export function HideToggles() {
 }
 
 export interface FilterState { query: string; field: string; region: string; status: string }
-interface Props { value: FilterState; onChange: (v: Partial<FilterState>) => void; onView: (v: View) => void }
+interface Props { value: FilterState; view: View; onChange: (v: Partial<FilterState>) => void; onView: (v: View) => void }
 
 /** 두 줄 필터. 좁은 화면은 분야와 지역이 한 줄로 이어지고, 넓은 화면은 지역이 검색창 옆으로 올라간다 */
-export function Filters({ value, onChange, onView }: Props) {
-  const view = useStore((s) => s.view)
+export function Filters({ value, view, onChange, onView }: Props) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">

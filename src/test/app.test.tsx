@@ -12,7 +12,8 @@ import { useStore } from '@/store'
 const at = (s: string) => new Date(`${s}+09:00`)
 const all = { query: '', field: '', region: '', status: '', view: 'all' as const, hidden: [], sort: 'fit' as const }
 // 마감된 공고는 접히므로, 실행한 날짜에 따라 결과가 달라지지 않게 시각을 고정한다
-beforeEach(() => { vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] }) })
+// 화면 상태가 주소에 남으므로 시험마다 빈 주소에서 시작한다
+beforeEach(() => { vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] }); history.replaceState(null, '', '/') })
 afterEach(() => { vi.useRealTimers() })
 const dankook = notices.find((n) => n.id === 'dankook')!
 
@@ -416,4 +417,96 @@ test.each([['PNU', '부산대학교'], ['KNU', '강원대학교'], ['SNUE', '서
 test('추천 과목과 전체 과목 수가 유지된다', () => {
   expect([coursesIn('fit').length, coursesIn('all').length]).toEqual([13, 54])
   expect(search(notices, all, at('2026-12-29T12:00:00')).flatMap((n) => n.courses)).toHaveLength(54)
+})
+
+const visit = (query: string) => { history.replaceState(null, '', `/${query}`); return render(<App />) }
+
+test('검색 조건은 주소에 남아 새로 열거나 뒤로 가도 같고, 모르는 값은 무시하며 링크가 저장된 보기를 바꾸지 않는다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), hidden: ['유아·보육'] })
+  const push = vi.spyOn(history, 'pushState')
+  const first = visit('')
+  const names = () => screen.queryAllByRole('article').map((a) => a.getAttribute('aria-label'))
+  fireEvent.click(screen.getByRole('button', { name: /전체 보기/ }))
+  fireEvent.click(screen.getByRole('button', { name: '대구' }))
+  fireEvent.change(screen.getByRole('combobox', { name: '정렬' }), { target: { value: 'deadline' } })
+  const before = location.search
+  push.mockClear()
+  for (const value of ['교', '교육', '교육 대학원']) fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+  expect(push).toHaveBeenCalledTimes(1)
+  push.mockRestore()
+  const [shared, result] = [location.search, names()]
+  expect(result).toHaveLength(1)
+  expect(Object.fromEntries(new URLSearchParams(shared))).toEqual({ view: 'all', hide: '유아·보육', q: '교육 대학원', region: '대구', sort: 'deadline' })
+  history.replaceState(null, '', before)
+  act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+  expect(names()).toHaveLength(2)
+  first.unmount()
+
+  useStore.setState({ view: 'fit', hidden: ['교과교육'] })
+  const second = visit(shared)
+  expect(names()).toEqual(result)
+  expect(screen.getByRole('searchbox')).toHaveValue('교육 대학원')
+  expect(screen.getByRole('button', { name: '유아·보육 가림' })).toBeInTheDocument()
+  expect([useStore.getState().view, useStore.getState().hidden]).toEqual(['fit', ['교과교육']])
+  second.unmount()
+
+  visit('?tab=none&view=x&field=없음&region=부산&status=constructor&sort=x&notice=none')
+  expect(names()).toHaveLength(5)
+  expect(screen.queryByRole('button', { name: '필터 초기화' })).toBeNull()
+  expect(new URLSearchParams(location.search).get('status')).toBeNull()
+})
+
+test('공고 링크를 복사해 열면 보기 설정이나 마감과 관계없이 그 공고로 간다', async () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'all' })
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+  const first = visit('')
+  fireEvent.click(screen.getByRole('button', { name: /서울여자대학교.*링크 복사/ }))
+  expect(await screen.findByText('공고 링크를 복사했습니다')).toBeInTheDocument()
+  const url = new URL(writeText.mock.calls[0][0])
+  writeText.mockRestore()
+  expect(url.search).toBe('?notice=swu')
+  first.unmount()
+
+  useStore.setState({ view: 'fit' })
+  vi.setSystemTime(at('2027-01-02T12:00:00'))
+  visit(url.search)
+  const card = screen.getByRole('article', { name: /서울여자대학교/ })
+  expect(card).toHaveFocus()
+  expect(card.closest('details')).toHaveAttribute('open')
+  expect(location.search).toBe('?notice=swu')
+  expect(useStore.getState().view).toBe('fit')
+})
+
+test('보고 있는 동안 마감되거나 재확인 안내가 떠도 카드의 자리와 초점이 남는다', () => {
+  vi.useRealTimers()
+  vi.useFakeTimers({ now: at('2026-12-31T11:59:30') })
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  const first = visit('?view=all&status=접수 중')
+  const card = screen.getByRole('article', { name: /단국대학교/ })
+  const checklist = within(card).getByText('지원 자격과 준비 서류').closest('details')!
+  checklist.open = true
+  const box = within(card).getByLabelText('강의계획서(대학 양식)')
+  box.focus()
+  const order = screen.getAllByRole('article')
+  act(() => { vi.advanceTimersByTime(30_000) })
+  expect(within(card).getByText('마감')).toBeInTheDocument()
+  expect(screen.getAllByRole('article')).toEqual(order)
+  expect(checklist.open).toBe(true)
+  expect(box).toHaveFocus()
+  expect(screen.getByText(/^공고 2건/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '전체 상태' }))
+  expect(document.getElementById('notice-dankook')!.closest('details')).toBe(screen.getByText('마감된 공고 2건').closest('details'))
+  first.unmount()
+
+  vi.setSystemTime(at('2027-01-01T23:59:30'))
+  visit('?view=all')
+  const link = within(screen.getByRole('article', { name: /전주교육대학교/ })).getByRole('link', { name: '공고 원문' })
+  link.focus()
+  act(() => { vi.advanceTimersByTime(30_000) })
+  expect(link).toHaveTextContent('공고 원문 다시 확인')
+  expect(link).toHaveFocus()
 })

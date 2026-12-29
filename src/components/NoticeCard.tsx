@@ -9,6 +9,7 @@ import type { Notice } from '@/types'
 import { CourseItem } from './CourseItem'
 import { DeadlineBadge } from './DeadlineBadge'
 import { IcsButton } from './IcsButton'
+import { LinkButton } from './LinkButton'
 import { ProgressBadge } from './ProgressBadge'
 import { ProgressControl } from './ProgressControl'
 
@@ -74,15 +75,21 @@ function Cautions({ list }: { list: string[] }) {
   )
 }
 
-/** 확인한 지 오래된 접수 중 공고에서 원문을 다시 보게 하는 안내. 이 안내가 있으면 원문 링크는 여기에만 둔다 */
-function Recheck({ notice, now }: { notice: Notice; now: Date }) {
+const CTA = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap'
+
+/** 공고 원문 링크. 확인한 지 오래된 접수 중 공고면 다시 보라는 안내로 감싼다. 안내가 생기거나 없어져도 같은 링크 요소를 써서 키보드 초점이 남는다 */
+function SourceLink({ notice, now, className }: { notice: Notice; now: Date; className: string }) {
+  const stale = needsRecheck(notice, now)
   return (
-    <div className="mt-3 rounded-lg bg-accent-soft p-3 text-sm">
-      <p className="font-semibold text-accent">원문을 확인한 지 {checkedAgo(notice, now)}일 지났습니다</p>
-      <p className="mt-1">마감일이나 과목이 바뀌었을 수 있으니 지원 전에 다시 확인하세요.</p>
-      <a href={notice.sourceUrl} target="_blank" rel="noreferrer"
-        className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-accent bg-white px-2 font-semibold whitespace-nowrap text-accent hover:bg-canvas">
-        공고 원문 다시 확인 <ExternalLink size={15} aria-hidden />
+    <div className={stale ? 'basis-full rounded-lg bg-accent-soft p-3 text-sm' : 'flex flex-1'}>
+      {stale && (
+        <div className="mb-2">
+          <p className="font-semibold text-accent">원문을 확인한 지 {checkedAgo(notice, now)}일 지났습니다</p>
+          <p className="mt-1">마감일이나 과목이 바뀌었을 수 있으니 지원 전에 다시 확인하세요.</p>
+        </div>
+      )}
+      <a href={notice.sourceUrl} target="_blank" rel="noreferrer" className={clsx(CTA, stale ? 'border border-accent bg-white text-accent hover:bg-canvas' : className)}>
+        {stale ? '공고 원문 다시 확인' : '공고 원문'} <ExternalLink size={15} aria-hidden />
       </a>
     </div>
   )
@@ -98,9 +105,8 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
   const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
   const strong = 'bg-primary text-white hover:bg-primary/90'
   const quiet = 'border border-line bg-white text-ink hover:bg-canvas'
-  const cta = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap'
-  const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
-  const source = <a key="source" href={notice.sourceUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? quiet : strong)}>공고 원문 <ExternalLink size={15} aria-hidden /></a>
+  const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(CTA, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
+  const source = <SourceLink key="source" notice={notice} now={now} className={isOpen ? quiet : strong} />
   // 주의사항과 원문 재확인 안내는 어느 폭에서든 접수 버튼 바로 위에 둔다. CSS 로 순서를 바꾸지 않아 화면과 키보드·화면 낭독기의 순서가 같다
   return (
     <article id={`notice-${notice.id}`} tabIndex={-1} aria-label={`${notice.univ} ${notice.unit}`} className="surface scroll-mt-4 md:grid md:grid-cols-[17rem_1fr]">
@@ -126,12 +132,14 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
               <span className="block">{formatKst(notice.end)} 마감</span>
               <span className="block font-normal text-ink-soft">{dayLabel(notice.checkedAt)} 원문 확인</span>
             </p>
-            {(isOpen || isUpcoming) && <IcsButton notice={notice} className="-my-2 -mr-2" />}
+            <div className="-my-2 -mr-2 flex shrink-0 flex-col items-start">
+              {(isOpen || isUpcoming) && <IcsButton notice={notice} />}
+              <LinkButton notice={notice} />
+            </div>
           </div>
         </div>
         <Cautions list={notice.cautions} />
-        {stale && <Recheck notice={notice} now={now} />}
-        <div className="mt-3 flex gap-2">{stale ? apply : isOpen ? [apply, source] : [source, apply]}</div>
+        <div className={clsx('mt-3 flex flex-wrap', stale ? 'gap-3' : 'gap-2')}>{isOpen && !stale ? [apply, source] : [source, apply]}</div>
       </div>
       <div className="min-w-0 border-t border-line px-4 md:border-t-0 md:border-l md:px-5">
         <ProgressControl notice={notice} />

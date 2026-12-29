@@ -8,13 +8,11 @@ import { DeadlineBadge } from './DeadlineBadge'
 const UNIVS = new Set(notices.map((n) => n.univ)).size
 const ITEM = 'min-h-11 items-center gap-2 rounded-lg px-2.5 whitespace-nowrap hover:bg-canvas'
 
-interface Props { now: Date; onView: (v: View) => void; onSoon: () => void; onPick: (n: Notice) => void }
+interface Props { now: Date; view: View; hidden: string[]; onView: (v: View) => void; onSoon: () => void; onPick: (n: Notice) => void }
 
 /** 한 줄 요약. 좁은 화면에는 가장 먼저 마감되는 공고와 마감 임박 건수만 남긴다. 제출 완료한 공고는 둘 다에서 뺀다. 마감 임박은 누르면 나오는 목록과 건수가 같도록 지금 보기에서 센다 */
-export function Overview({ now, onView, onSoon, onPick }: Props) {
-  const store = useStore()
-  const { view, hidden } = store
-  const submitted = submittedIds(store)
+export function Overview({ now, view, hidden, onView, onSoon, onPick }: Props) {
+  const submitted = submittedIds(useStore())
   const soon = search(notices, { query: '', field: '', region: '', status: SOON, view, hidden, sort: 'deadline', submitted }, now)
   const urgent = notices
     .filter((n) => statusOf(n, now) === 'open' && !submitted.includes(n.id) && n.courses.some((c) => inView(c, view)))

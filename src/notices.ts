@@ -8,6 +8,8 @@ export const notices = raw.notices as Notice[]
 /** 전체 보기에서 한 번에 가릴 수 있는 분야 */
 export const HIDEABLE = ['유아·보육', '교과교육']
 
+export const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
+
 export const inView = (c: Course, view: View) => view === 'all' || c.fit !== undefined
 export const coursesIn = (view: View) => notices.flatMap((n) => n.courses.filter((c) => inView(c, view)))
 export const fieldsIn = (view: View) => [...new Set(coursesIn(view).map((c) => c.field))].sort()
@@ -85,19 +87,28 @@ export interface Filter { query: string; field: string; region: string; status: 
 /** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
 
-const closedLast = (a: Notice, b: Notice, now: Date) => Number(statusOf(a, now) === 'closed') - Number(statusOf(b, now) === 'closed')
+/** 목록을 보는 동안(since 이후) 마감된 공고는 마감 직전 시각으로 다뤄, 보고 있던 자리에서 옮기거나 빼지 않는다 */
+const listedAt = (n: Notice, now: Date, since: Date) => {
+  const end = Date.parse(n.end)
+  return since.getTime() < end && end <= now.getTime() ? new Date(end - 1) : now
+}
+const closedLast = (a: Notice, b: Notice, now: Date, since: Date) => {
+  const closed = (n: Notice) => Number(statusOf(n, listedAt(n, now, since)) === 'closed')
+  return closed(a) - closed(b)
+}
 const byEnd = (a: Notice, b: Notice) => Date.parse(a.end) - Date.parse(b.end)
-/** 마감 빠른 순. 마감된 공고는 뒤로 돌린다 */
-export const byDeadline = (list: Notice[], now: Date) => [...list].sort((a, b) => closedLast(a, b, now) || byEnd(a, b))
+/** 마감 빠른 순. since 전에 마감된 공고는 뒤로 돌린다 */
+export const byDeadline = (list: Notice[], now: Date, since = now) => [...list].sort((a, b) => closedLast(a, b, now, since) || byEnd(a, b))
 
 /**
  * 조건에 맞는 과목만 남긴 공고를 고른 순서로, 마감된 공고는 뒤로 돌려준다.
  * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 늘 적합도순이다.
- * 분야를 직접 고르면 가리기는 적용하지 않는다
+ * 분야를 직접 고르면 가리기는 적용하지 않는다.
+ * since 를 주면 그 뒤에 마감된 공고는 있던 자리에 둔다
  */
-export function search(list: Notice[], f: Filter, now: Date): Notice[] {
+export function search(list: Notice[], f: Filter, now: Date, since = now): Notice[] {
   return list
-    .filter((n) => !f.status || STATUSES[f.status](n, now, f.submitted))
+    .filter((n) => !f.status || STATUSES[f.status](n, listedAt(n, now, since), f.submitted))
     .filter((n) => !f.region || n.region.split('·').includes(f.region))
     .map((n) => ({
       ...n,
@@ -109,7 +120,7 @@ export function search(list: Notice[], f: Filter, now: Date): Notice[] {
         .sort((a, b) => rankOf(a) - rankOf(b)),
     }))
     .filter((n) => n.courses.length > 0)
-    .sort((a, b) => closedLast(a, b, now) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
+    .sort((a, b) => closedLast(a, b, now, since) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
 }
 
 /** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 풀고, 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
+import { useAddress, type Tab } from './address'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
@@ -9,7 +10,7 @@ import { PrepBoard } from './components/PrepBoard'
 import { Schedule } from './components/Schedule'
 import { SharedDocs } from './components/SharedDocs'
 import hero from './assets/hero.webp'
-import { byDeadline, checkedAt, excluded, notices, search, semester, SOON, statusOf, type Filter, type Sort } from './notices'
+import { byDeadline, checkedAt, excluded, notices, search, semester, SOON, statusOf } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Notice, View } from './types'
@@ -19,7 +20,6 @@ const TABS = [
   { id: 'schedule', label: '일정', Icon: CalendarDays },
   { id: 'saved', label: '저장', Icon: Bookmark },
 ] as const
-type Tab = (typeof TABS)[number]['id']
 const NO_FILTER: FilterState = { query: '', field: '', region: '', status: '' }
 
 function useNow() {
@@ -32,6 +32,15 @@ function useNow() {
     return () => clearTimeout(t)
   }, [])
   return now
+}
+
+/** 공고 카드로 화면과 초점을 옮긴다. 마감된 공고처럼 접힌 묶음 안에 있으면 먼저 편다 */
+function focusCard(id: string) {
+  const card = document.getElementById(`notice-${id}`)
+  const fold = card?.closest('details')
+  if (fold) fold.open = true
+  card?.scrollIntoView({ block: 'start' })
+  card?.focus({ preventScroll: true })
 }
 
 function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; now: Date; empty?: string; openChecklist?: boolean }) {
@@ -54,27 +63,27 @@ function Fold({ title, className, children }: { title: string; className: string
 
 export default function App() {
   const now = useNow()
-  const [tab, setTab] = useState<Tab>('list')
-  const [filter, setFilter] = useState(NO_FILTER)
-  const [sort, setSort] = useState<Sort>('fit')
+  const { address, change } = useAddress()
+  const { tab, query, field, region, status, sort, view, hidden, notice } = address
+  const filter: FilterState = { query, field, region, status }
   const store = useStore()
-  const { saved, view, hidden, setView, setHidden } = store
+  const { saved } = store
+  // 보는 동안 마감된 공고는 그 자리에 두고, 탭이나 조건을 바꿀 때 마감된 공고로 옮긴다
+  const [listed, setListed] = useState({ address, since: now })
+  if (listed.address !== address) setListed({ address, since: now })
+  const { since } = listed
   const conditions = { ...filter, view, hidden, sort, submitted: submittedIds(store) }
-  const list = search(notices, conditions, now)
-  const active = list.filter((n) => statusOf(n, now) !== 'closed')
-  const closed = list.filter((n) => statusOf(n, now) === 'closed')
-  const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now)
-  const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
-  const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
-  const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
+  const list = search(notices, conditions, now, since)
+  const shown = list.filter((n) => statusOf(n, since) !== 'closed')
+  const closed = list.filter((n) => statusOf(n, since) === 'closed')
+  const active = shown.filter((n) => statusOf(n, now) !== 'closed')
+  const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now, since)
+  useEffect(() => { if (notice) focusCard(notice) }, [notice])
+  const changeView = (v: View) => change({ view: v, field: '' })
+  const go = (t: Tab) => { change({ tab: t }); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
-    setFilter(NO_FILTER)
+    change(NO_FILTER)
     requestAnimationFrame(() => document.getElementById(`notice-${n.id}`)?.scrollIntoView({ block: 'start' }))
-  }
-  const focusCard = (n: Notice) => {
-    const card = document.getElementById(`notice-${n.id}`)
-    card?.scrollIntoView({ block: 'start' })
-    card?.focus({ preventScroll: true })
   }
 
   return (
@@ -98,21 +107,23 @@ export default function App() {
       <main>
         {tab === 'list' && (
           <>
-            <Overview now={now} onView={changeView} onSoon={() => setFilter({ ...NO_FILTER, status: SOON })} onPick={pick} />
-            <Filters value={filter} onChange={(v) => setFilter((f) => ({ ...f, ...v }))} onView={changeView} />
+            <Overview now={now} view={view} hidden={hidden} onView={changeView} onSoon={() => change({ ...NO_FILTER, status: SOON })} onPick={pick} />
+            <Filters value={filter} view={view} onChange={change} onView={changeView} />
             <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
-              <StatusChips value={filter.status} onChange={(status) => setFilter((f) => ({ ...f, status }))} />
+              <StatusChips value={filter.status} onChange={(v) => change({ status: v })} />
               <p role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
-              {view === 'all' && !filter.field && <HideToggles />}
+              {view === 'all' && !filter.field && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
               <div className="ml-auto flex items-center gap-1">
                 {Object.values(filter).some(Boolean) && (
-                  <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
+                  <button type="button" onClick={() => change(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
                 )}
-                <SortSelect value={sort} onChange={setSort} />
+                <SortSelect value={sort} onChange={(v) => change({ sort: v })} />
               </div>
             </div>
             <div>
-              {list.length > 0 ? <Cards list={active} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : <NoResult filter={conditions} now={now} onWiden={showWide} />}
+              {list.length > 0 ? <Cards list={shown} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
+                <NoResult filter={conditions} now={now} onWiden={({ query, field, region, status, view, hidden }) => change({ query, field, region, status, view, hidden })} />
+              )}
             </div>
             {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards list={closed} now={now} /></Fold>}
             <Fold title={`확인했지만 제외한 대학 ${excluded.length}곳`} className={closed.length > 0 ? 'mt-1' : 'mt-6'}>
@@ -123,7 +134,7 @@ export default function App() {
         {tab === 'schedule' && <Schedule now={now} />}
         {tab === 'saved' && (
           <>
-            {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={focusCard} />}
+            {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={(n) => focusCard(n.id)} />}
             <SharedDocs list={savedList} now={now} />
             <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." />
           </>
