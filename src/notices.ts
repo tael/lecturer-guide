@@ -33,6 +33,17 @@ export const formatKst = (iso: string) =>
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(iso))
 
+/** 접수 중이고 마감까지 남은 날이 3일 이하인 공고 */
+export const isSoon = (n: Notice, now: Date) =>
+  statusOf(n, now) === 'open' && kstDay(new Date(n.end)) - kstDay(now) <= 3
+
+const CODE = /^(\d{8}|[가-힣]+\d{4}|그룹 \d{3})$/
+/** note 맨 앞에 적힌 대학 내부 공고 번호를 나머지 설명과 나눈다 */
+export function splitNote(note: string): { code: string; rest: string[] } {
+  const parts = note.split(' · ').filter(Boolean)
+  return CODE.test(parts[0] ?? '') ? { code: parts[0], rest: parts.slice(1) } : { code: '', rest: parts }
+}
+
 export interface Filter { query: string; field: string; region: string; view: View; hidden: string[] }
 
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
