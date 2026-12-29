@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
-import { badge, notices, search, statusOf } from '@/notices'
+import { badge, notices, search, splitNote, statusOf } from '@/notices'
 import { useStore } from '@/store'
 
 const at = (s: string) => new Date(`${s}+09:00`)
@@ -55,4 +55,12 @@ test('첫 화면은 추천 보기이고 한 번 눌러 전체 보기로 바뀐�
   expect(screen.queryByText('어린이집운영관리')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /전체 보기/ }))
   expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
+})
+
+test('공고 번호는 설명과 나뉘고 내용은 빠지지 않는다', () => {
+  expect(splitNote('65020015 · 창의인재개발학과')).toEqual({ code: '65020015', rest: ['창의인재개발학과'] })
+  expect(splitNote('현직 초등교사 우대')).toEqual({ code: '', rest: ['현직 초등교사 우대'] })
+  const notes = notices.flatMap((n) => n.courses.map((c) => c.note))
+  expect(notes.every((n) => { const { code, rest } = splitNote(n); return [code, ...rest].filter(Boolean).join(' · ') === n })).toBe(true)
+  expect(notes.flatMap((n) => splitNote(n).rest).filter((r) => /\d{4}/.test(r))).toEqual([])
 })

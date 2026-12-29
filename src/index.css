@@ -3,12 +3,14 @@
 
 @theme {
   --color-primary: #1E4D6B;
-  --color-primary-soft: #E3EEF4;
-  --color-ink: #292524;
-  --color-ink-soft: #57534E;
-  --color-line: #DEE3E6;
-  --color-canvas: #F5F7F8;
-  --color-danger: #B91C1C;
+  --color-primary-soft: #E8F0F4;
+  --color-accent: #A3431F;
+  --color-accent-soft: #FBEEE6;
+  --color-ink: #28251F;
+  --color-ink-soft: #655F55;
+  --color-line: #ECE8E1;
+  --color-canvas: #F7F5F2;
+  --shadow-card: 0 1px 2px rgb(60 50 35 / 0.05), 0 6px 20px rgb(60 50 35 / 0.05);
 }
 
 @layer base {
@@ -19,7 +21,17 @@
     color: var(--color-ink);
     letter-spacing: -0.015em;
     word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
   }
-  button, select { cursor: pointer; }
+  button, summary { cursor: pointer; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
   :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+}
+
+@utility scroll-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }
