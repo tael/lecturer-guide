@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { useAddress, type Address, type Tab } from './address'
+import { defaultSort, useAddress, type Address, type Tab } from './address'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
+import { InterestPrompt, InterestSelect } from './components/InterestPicker'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
@@ -11,10 +12,11 @@ import { PrepBoard } from './components/PrepBoard'
 import { Schedule } from './components/Schedule'
 import { SharedDocs } from './components/SharedDocs'
 import hero from './assets/hero.webp'
+import { showsFit } from './fit'
 import { byDeadline, checkedAt, excluded, notices, search, semester, SOON, statusOf } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
-import type { Notice, View } from './types'
+import type { Interest, Notice, View } from './types'
 
 const TABS = [
   { id: 'list', label: '공고', Icon: List },
@@ -66,23 +68,25 @@ function Fold({ title, className, children }: { title: string; className: string
 
 export default function App() {
   const now = useNow()
-  const { address, change } = useAddress()
+  const { address, change, changeInterest } = useAddress()
   const { tab, query, field, region, status, sort, view, hidden, notice } = address
   const filter: FilterState = { query, field, region, status }
   const store = useStore()
-  const { saved } = store
+  const { saved, interest } = store
+  const fit = showsFit(interest)
   // 보는 동안 마감되거나 제출 완료로 바꾼 공고는 그 자리에 두고, 탭이나 조건을 바꿀 때 옮기거나 뺀다
   const [listed, setListed] = useState(() => ({ address, since: now, submitted: submittedIds(store) }))
   if (listed.address !== address) setListed({ address, since: now, submitted: submittedIds(store) })
   const { since, submitted } = listed
-  const conditions = { ...filter, view, hidden, sort, submitted }
+  const conditions = { ...filter, view, hidden, sort, interest, submitted }
   const list = search(notices, conditions, now, since)
   const shown = list.filter((n) => statusOf(n, since) !== 'closed')
   const closed = list.filter((n) => statusOf(n, since) === 'closed')
   const active = shown.filter((n) => statusOf(n, now) !== 'closed')
   const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now, since)
   useEffect(() => { if (notice) focusCard(notice) }, [notice])
-  const changeView = (v: View) => change({ view: v, field: '' })
+  const noInterest = interest && !notices.some((n) => statusOf(n, now) !== 'closed' && n.courses.some((c) => c.area === interest))
+  const changeView = (v: View) => change({ view: v, field: '', sort: defaultSort(v) })
   const go = (t: Tab) => { change({ tab: t }); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     change(NO_FILTER)
@@ -91,6 +95,7 @@ export default function App() {
   // 누르면 사라지는 버튼은 초점을 결과 건수로 옮겨 목록으로 이어지게 한다
   const count = useRef<HTMLParagraphElement>(null)
   const relax = (patch: Partial<Address>) => { change(patch); count.current?.focus() }
+  const answer = (i: Interest) => { changeInterest(i); count.current?.focus({ preventScroll: true }) }
   // 저장 탭에서 저장을 풀면 카드가 사라지므로 초점을 이웃한 카드로, 남은 카드가 없으면 빈 목록 안내로 옮긴다
   const savedCards = useRef<HTMLDivElement>(null)
   const unsave = (id: string) => {
@@ -105,9 +110,9 @@ export default function App() {
     <div className="mx-auto max-w-6xl px-4 pb-28 md:px-6 md:pb-16">
       <header className="surface relative my-3 flex min-h-24 items-center justify-between gap-4 overflow-hidden px-4 md:my-4 md:min-h-36 md:px-6">
         <img src={hero} alt="" className="absolute inset-y-0 right-0 h-full w-1/2 object-cover object-[50%_60%] mask-l-from-40% lg:w-3/5" />
-        <div className="relative max-w-52 md:max-w-none">
+        <div className="relative max-w-44 md:max-w-none">
           <h1 className="text-xl font-extrabold md:text-3xl">강사 노트</h1>
-          <p className="text-sm text-ink-soft md:mt-1 md:text-base">교육학 박사를 위한 {semester} 대학 강사 공고</p>
+          <p className="text-sm text-ink-soft md:mt-1 md:text-base">모든 전공을 위한 {semester} 대학 강사 공고</p>
         </div>
         <nav aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
           {TABS.map(({ id, label, Icon }) => (
@@ -122,19 +127,22 @@ export default function App() {
       <main>
         {tab === 'list' && (
           <>
+            {interest === null && <InterestPrompt onChange={answer} />}
             <Overview now={now} view={view} hidden={hidden} onView={changeView} onSoon={() => change({ ...NO_FILTER, status: SOON })} onPick={pick} />
             <Filters value={filter} view={view} onChange={change} onView={changeView} />
             <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
               <StatusChips value={filter.status} onChange={(v) => change({ status: v })} />
               <p ref={count} tabIndex={-1} role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
-              {view === 'all' && !filter.field && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
+              {interest !== null && <InterestSelect value={interest} onChange={changeInterest} />}
+              {fit && view === 'all' && !filter.field && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
               <div className="ml-auto flex items-center gap-1">
                 {Object.values(filter).some(Boolean) && (
                   <button type="button" onClick={() => relax(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
                 )}
-                <SortSelect value={sort} onChange={(v) => change({ sort: v })} />
+                {fit ? <SortSelect value={sort} onChange={(v) => change({ sort: v })} /> : <span>마감 빠른순</span>}
               </div>
             </div>
+            {noInterest && active.length > 0 && <p className="mb-2 text-sm text-ink-soft">지금은 {interest} 계열 공고가 없어 다른 계열 공고를 보여 드립니다.</p>}
             <div>
               {list.length > 0 ? <Cards list={shown} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
                 <NoResult filter={conditions} now={now} onWiden={({ query, field, region, status, view, hidden }) => relax({ query, field, region, status, view, hidden })} />

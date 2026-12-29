@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
-import { TIERS, tagsOf } from '@/fit'
+import { showsFit, TIERS, tagsOf } from '@/fit'
 import { splitNote } from '@/notices'
+import { useStore } from '@/store'
 import type { Course, Tier } from '@/types'
 
 const TIER_STYLE: Record<Tier, string> = {
@@ -10,9 +11,11 @@ const TIER_STYLE: Record<Tier, string> = {
 
 export function CourseItem({ course: c }: { course: Course }) {
   const { code, rest } = splitNote(c.note)
+  const showFit = useStore((s) => showsFit(s.interest))
+  const fit = showFit ? c.fit : undefined
   const rows = [
-    ['추천 근거', c.fit?.why],
-    ['분야', [c.field, ...tagsOf(c)].join(', ')],
+    ['추천 근거', fit?.why],
+    ['분야', [...new Set([c.area, c.field, ...(showFit ? tagsOf(c) : [])])].join(', ')],
     ['조건·참고', rest.join(', ')],
     ['공고 번호', code],
   ].filter(([, v]) => v)
@@ -22,7 +25,7 @@ export function CourseItem({ course: c }: { course: Course }) {
         <summary className="-mx-3 flex items-start gap-3 rounded-lg px-3 py-3 hover:bg-canvas">
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {c.fit && <span className={clsx('tag', TIER_STYLE[c.fit.tier])}>{TIERS[c.fit.tier].label}</span>}
+              {fit && <span className={clsx('tag', TIER_STYLE[fit.tier])}>{TIERS[fit.tier].label}</span>}
               <span className="font-semibold">{c.name}{c.count > 1 && ` (${c.count}명)`}</span>
             </span>
             <span className="mt-1 flex flex-wrap gap-x-3 text-sm text-ink-soft">

@@ -9,7 +9,15 @@ import { badge, coursesIn, needsRecheck, notices, search, splitNote, statusOf, w
 import { sharedGroups } from '@/prep'
 import { useStore } from '@/store'
 
-const at = (s: string) => new Date(`${s}+09:00`)
+// 공고가 늘거나 제외한 대학이 바뀌어도 기대값이 달라지지 않게 정해 둔 공고만 읽는다. 실제 공고 전체는 data.test.tsx 가 검사한다
+vi.mock('@/data/notices.json', async (importOriginal) => {
+  const { default: real } = await importOriginal<{ default: typeof import('@/data/notices.json') }>()
+  const ids = ['dankook', 'jnue', 'dnue', 'dnue-grad', 'inu', 'swu']
+  const excluded = ['한양사이버대학교', '부산대학교', '강원대학교', '서울교육대학교'].map((univ) => ({ univ, reason: '접수 마감' }))
+  return { default: { ...real, notices: ids.map((id) => real.notices.find((n) => n.id === id)!), excluded } }
+})
+
+const at= (s: string) => new Date(`${s}+09:00`)
 const all = { query: '', field: '', region: '', status: '', view: 'all' as const, hidden: [], sort: 'fit' as const }
 // 마감된 공고는 접히므로, 실행한 날짜에 따라 결과가 달라지지 않게 시각을 고정한다
 // 화면 상태가 주소에 남으므로 시험마다 빈 주소에서 시작한다
@@ -31,6 +39,7 @@ test('분야로 거르면 맞는 과목만 남고 마감된 공고는 뒤로 간
 })
 
 test('검색과 저장이 화면에 반영된다', () => {
+  useStore.setState({ view: 'fit', interest: '교육' })
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: /전체 보기/ }))
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '평생교육' } })
@@ -55,14 +64,86 @@ test('가린 분야는 전체 보기에서 빠지고 분야를 직접 고르면 
   expect(names({ field: '유아·보육' })).toContain('어린이집운영관리')
 })
 
-test('첫 화면은 추천 보기이고 한 번 눌러 전체 보기로 바뀐다', () => {
+test('첫 화면은 전체 공고이고, 교육을 고른 사람만 추천 보기를 오간다', () => {
   localStorage.clear()
   useStore.setState(useStore.getInitialState())
   render(<App />)
+  expect(screen.getAllByRole('article')).toHaveLength(notices.length)
+  expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
+  expect(screen.queryByText('1순위')).toBeNull()
+  expect(screen.queryByRole('button', { name: /교육공학 추천/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '교육' }))
+  expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
+  expect(screen.getAllByText('1순위').length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole('button', { name: /교육공학 추천/ }))
   expect(screen.getByText('인적자원개발 및 관리')).toBeInTheDocument()
   expect(screen.queryByText('어린이집운영관리')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /전체 보기/ }))
   expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
+})
+
+test('관심 계열은 한 번만 묻고 저장되며, 고른 계열의 공고와 과목이 먼저 오고 나중에 바꿀 수 있다', () => {
+  const now = at('2026-12-29T12:00:00')
+  const mixed = notices.map((n) => (n.id === 'dnue' ? { ...n, courses: n.courses.map((c, i) => (i === 2 ? { ...c, area: '예체능' as const } : c)) } : n))
+  const found = search(mixed, { ...all, sort: 'deadline', interest: '예체능' }, now)
+  expect([found[0].id, found[0].courses[0].area]).toEqual(['dnue', '예체능'])
+  expect(found).toHaveLength(notices.length)
+  expect(search(mixed, { ...all, sort: 'deadline', interest: '' }, now)[0].id).not.toBe('dnue')
+
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  const first = render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '예체능' }))
+  expect(screen.getByText(/^공고 6건/)).toHaveFocus()
+  expect(screen.getByText(/예체능 계열 공고가 없어/)).toBeInTheDocument()
+  expect(JSON.parse(localStorage.getItem('lecturer-guide')!).state.interest).toBe('예체능')
+  first.unmount()
+
+  render(<App />)
+  expect(screen.queryByRole('button', { name: '건너뛰기' })).toBeNull()
+  const select = screen.getByRole('combobox', { name: '관심 계열' })
+  expect(select).toHaveValue('예체능')
+  fireEvent.change(select, { target: { value: '' } })
+  expect(screen.queryByText(/예체능 계열 공고가 없어/)).toBeNull()
+  expect(useStore.getState().interest).toBe('')
+})
+
+test('예전에 저장된 추천 보기와 추천 링크는 전체 공고로 열리고 저장 값은 남는다', async () => {
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  localStorage.setItem('lecturer-guide', JSON.stringify({ state: { saved: ['swu'], done: ['swu:자기소개서'], view: 'fit', hidden: ['유아·보육'] }, version: 0 }))
+  await useStore.persist.rehydrate()
+  const first = render(<App />)
+  expect(screen.getAllByRole('article')).toHaveLength(notices.length)
+  expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '건너뛰기' })).toBeInTheDocument()
+  first.unmount()
+  history.replaceState(null, '', '/?view=fit&hide=유아·보육&sort=fit&region=서울')
+  render(<App />)
+  expect(screen.getByRole('article', { name: /서울여자대학교/ })).toBeInTheDocument()
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ view: 'all', region: '서울' })
+  fireEvent.click(screen.getByRole('button', { name: '건너뛰기' }))
+  const { saved, done, hidden } = useStore.getState()
+  expect([saved, done, hidden]).toEqual([['swu'], ['swu:자기소개서'], ['유아·보육']])
+})
+
+test('추천 보기가 저장된 다른 계열 사람도 링크의 분야 조건을 그대로 받는다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'fit' })
+  history.replaceState(null, '', '/?field=유아·보육')
+  render(<App />)
+  expect(within(screen.getByRole('group', { name: '분야' })).getByRole('button', { name: '유아·보육' })).toHaveAttribute('aria-pressed', 'true')
+  expect(new URLSearchParams(location.search).get('field')).toBe('유아·보육')
+})
+
+test('보여 줄 공고가 없으면 다른 계열 공고를 보여 준다고 안내하지 않는다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '예체능' })
+  render(<App />)
+  expect(screen.getByText(/예체능 계열 공고가 없어/)).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는과목이름' } })
+  expect(screen.getByText('조건에 맞는 공고가 없습니다.')).toBeInTheDocument()
+  expect(screen.queryByText(/예체능 계열 공고가 없어/)).toBeNull()
 })
 
 test('공고 번호는 설명과 나뉘고 내용은 빠지지 않는다', () => {
@@ -73,7 +154,7 @@ test('공고 번호는 설명과 나뉘고 내용은 빠지지 않는다', () =>
   expect(notes.flatMap((n) => splitNote(n).rest).filter((r) => /\d{4}/.test(r))).toEqual([])
 })
 
-test('모든 공고에 서로 다른 썸네일이 있다', () => {
+test('썸네일은 공고마다 다르다', () => {
   const thumbs = notices.map((n) => thumbOf(n.id))
   expect(thumbs.every(Boolean)).toBe(true)
   expect(new Set(thumbs).size).toBe(notices.length)
@@ -98,7 +179,7 @@ test('약칭과 정식 명칭은 어느 쪽에 적혀 있어도 서로 찾는다
 
 test('추천 보기에서 0건이면 전체 결과 건수를 알리고 한 번에 넘어간다', () => {
   localStorage.clear()
-  useStore.setState({ ...useStore.getInitialState(), hidden: ['유아·보육'] })
+  useStore.setState({ ...useStore.getInitialState(), interest: '교육', view: 'fit', hidden: ['유아·보육'] })
   render(<App />)
   const box = screen.getByRole('searchbox')
   fireEvent.change(box, { target: { value: '서울여대' } })
@@ -167,7 +248,7 @@ test('접수 상태로 거르고 정렬하며 0건이면 접수 상태를 지역
 test('요약의 마감 임박은 같은 건수의 목록을 켜고 0건 안내와 초기화가 접수 상태를 푼다', () => {
   vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] })
   localStorage.clear()
-  useStore.setState(useStore.getInitialState())
+  useStore.setState({ ...useStore.getInitialState(), interest: '교육', view: 'fit' })
   render(<App />)
   const chip = (name: string) => within(screen.getByRole('group', { name: '접수 상태' })).getByRole('button', { name })
   fireEvent.click(within(screen.getByRole('region', { name: '요약' })).getByRole('button', { name: /마감 임박.*1건/ }))
@@ -293,7 +374,7 @@ test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야
   const hidden = ['유아·보육', '교과교육']
   const inu = notices.find((n) => n.id === 'inu')!
   const required = ['과목별 강의계획서', '자기소개서', '학사·석사·박사 졸업증명서와 성적증명서', '경력 및 재직증명서']
-  useStore.setState({ ...useStore.getInitialState(), view: 'all', hidden, done: required.map((d) => `${inu.id}:${d}`) })
+  useStore.setState({ ...useStore.getInitialState(), interest: '교육', view: 'all', hidden, done: required.map((d) => `${inu.id}:${d}`) })
   render(<App />)
   fireEvent.click(screen.getByRole('button', { name: '접수 중' }))
   expect(screen.queryByRole('article', { name: /전주교육대학교/ })).toBeNull()
@@ -423,13 +504,13 @@ const visit = (query: string) => { history.replaceState(null, '', `/${query}`); 
 
 test('검색 조건은 주소에 남아 새로 열거나 뒤로 가도 같고, 모르는 값은 무시하며 링크가 저장된 보기를 바꾸지 않는다', () => {
   localStorage.clear()
-  useStore.setState({ ...useStore.getInitialState(), hidden: ['유아·보육'] })
+  useStore.setState({ ...useStore.getInitialState(), interest: '교육', view: 'fit', hidden: ['유아·보육'] })
   const push = vi.spyOn(history, 'pushState')
   const first = visit('')
   const names = () => screen.queryAllByRole('article').map((a) => a.getAttribute('aria-label'))
   fireEvent.click(screen.getByRole('button', { name: /전체 보기/ }))
   fireEvent.click(screen.getByRole('button', { name: '대구' }))
-  fireEvent.change(screen.getByRole('combobox', { name: '정렬' }), { target: { value: 'deadline' } })
+  fireEvent.change(screen.getByRole('combobox', { name: '정렬' }), { target: { value: 'fit' } })
   const before = location.search
   push.mockClear()
   for (const value of ['교', '교육', '교육 대학원']) fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
@@ -437,7 +518,7 @@ test('검색 조건은 주소에 남아 새로 열거나 뒤로 가도 같고, �
   push.mockRestore()
   const [shared, result] = [location.search, names()]
   expect(result).toHaveLength(1)
-  expect(Object.fromEntries(new URLSearchParams(shared))).toEqual({ view: 'all', hide: '유아·보육', q: '교육 대학원', region: '대구', sort: 'deadline' })
+  expect(Object.fromEntries(new URLSearchParams(shared))).toEqual({ view: 'all', hide: '유아·보육', q: '교육 대학원', region: '대구', sort: 'fit' })
   history.replaceState(null, '', before)
   act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
   expect(screen.getByRole('searchbox')).toHaveValue('')

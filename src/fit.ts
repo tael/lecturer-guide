@@ -1,4 +1,7 @@
-import type { Course, Tier } from './types'
+import type { Course, Interest, Tier } from './types'
+
+/** 교육공학 적합도와 추천 보기는 관심 계열로 교육을 고른 사람에게만 보인다 */
+export const showsFit = (interest?: Interest) => interest === '교육'
 
 export const TIERS: Record<Tier, { label: string; rank: number }> = {
   best: { label: '1순위', rank: 0 },

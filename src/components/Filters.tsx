@@ -1,7 +1,9 @@
 import { useRef } from 'react'
 import clsx from 'clsx'
 import { Eye, EyeOff, Search, X } from 'lucide-react'
+import { showsFit } from '@/fit'
 import { HIDEABLE, REGIONS, STATUSES, coursesIn, fieldsIn, type Sort } from '@/notices'
+import { useStore } from '@/store'
 import type { View } from '@/types'
 
 const VIEWS: { id: View; label: string }[] = [{ id: 'fit', label: '교육공학 추천' }, { id: 'all', label: '전체 보기' }]
@@ -60,19 +62,22 @@ interface Props { value: FilterState; view: View; onChange: (v: Partial<FilterSt
 /** 두 줄 필터. 좁은 화면은 분야와 지역이 한 줄로 이어지고, 넓은 화면은 지역이 검색창 옆으로 올라간다 */
 export function Filters({ value, view, onChange, onView }: Props) {
   const input = useRef<HTMLInputElement>(null)
+  const fit = useStore((s) => showsFit(s.interest))
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="보기" className="flex rounded-lg bg-line p-0.5">
-        {VIEWS.map(({ id, label }) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}
-            className={clsx('min-h-11 rounded-md px-2 text-[13px] font-semibold whitespace-nowrap transition-colors md:px-3', view === id ? 'bg-white text-ink shadow-sm' : 'text-ink-soft')}>
-            {label} {coursesIn(id).length}
-          </button>
-        ))}
-      </div>
+      {fit && (
+        <div role="group" aria-label="보기" className="flex rounded-lg bg-line p-0.5">
+          {VIEWS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}
+              className={clsx('min-h-11 rounded-md px-2 text-[13px] font-semibold whitespace-nowrap transition-colors md:px-3', view === id ? 'bg-white text-ink shadow-sm' : 'text-ink-soft')}>
+              {label} {coursesIn(id).length}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex min-h-11 min-w-0 flex-1 basis-full items-center rounded-lg border border-line bg-white pl-2.5 focus-within:outline-2 focus-within:outline-primary sm:basis-0">
         <Search size={16} aria-hidden className="mr-1.5 shrink-0 text-ink-soft" />
-        <input ref={input} type="search" aria-label="검색" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="예: 서울여대, 교육공학, 인천"
+        <input ref={input} type="search" aria-label="검색" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="예: 서울여대, 일본어, 인천"
           className="min-h-10 w-full min-w-0 outline-none placeholder:text-[13px] [&::-webkit-search-cancel-button]:hidden" />
         {value.query && (
           <button type="button" aria-label="검색어 지우기" onClick={() => { onChange({ query: '' }); input.current?.focus() }}
