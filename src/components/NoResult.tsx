@@ -12,7 +12,7 @@ export function NoResult({ filter, now, onWiden }: Props) {
       {wide ? (
         <>
           <div>
-            <p className="font-semibold">전체 공고에서 {wide.found.length}건 찾았어요</p>
+            <p className="font-semibold">{filter.status && !wide.filter.status && '접수 상태와 관계없이 '}전체 공고에서 {wide.found.length}건 찾았어요</p>
             <p className="mt-1 text-sm text-ink-soft">{[...new Set(wide.found.map((n) => n.univ))].join(', ')}</p>
           </div>
           <button type="button" onClick={() => onWiden(wide.filter)} className="min-h-11 rounded-lg bg-primary px-5 font-semibold text-white">전체에서 보기</button>

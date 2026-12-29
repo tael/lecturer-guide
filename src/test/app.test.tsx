@@ -1,14 +1,15 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
 import { matches } from '@/match'
-import { badge, coursesIn, notices, search, splitNote, statusOf } from '@/notices'
+import { badge, coursesIn, notices, search, splitNote, statusOf, widen } from '@/notices'
 import { useStore } from '@/store'
 
 const at = (s: string) => new Date(`${s}+09:00`)
-const all = { query: '', field: '', region: '', view: 'all' as const, hidden: [] }
+const all = { query: '', field: '', region: '', status: '', view: 'all' as const, hidden: [], sort: 'fit' as const }
+afterEach(() => { vi.useRealTimers() })
 const dankook = notices.find((n) => n.id === 'dankook')!
 
 test('마감 시각을 기준으로 상태가 바뀐다', () => {
@@ -144,6 +145,53 @@ test('탈락 위험 주의사항은 접힌 영역 밖에 한 번만 보이고 �
   expect(cautions('dankook')).toMatch(/이메일 서류 제출.*교차 접수 불가/)
   expect(cautions('inu')).toMatch(/최종 제출.*중복 지원하면 모두 무효/)
   expect(cautions('swu')).toMatch(/최종 지원.*한 직급에만/)
+})
+
+test('접수 상태로 거르고 정렬하며 0건이면 접수 상태를 지역보다 먼저 푼다', () => {
+  const now = at('2026-12-29T12:00:00')
+  const ids = (f: object) => search(notices, { ...all, ...f }, now).map((n) => n.id)
+  expect(ids({ status: '마감 임박' })).toEqual(['dankook', 'swu'])
+  expect(ids({ status: '마감 임박', sort: 'deadline' })).toEqual(['swu', 'dankook'])
+  expect(ids({ status: '접수 중' })).toEqual(['dankook', 'inu', 'jnue', 'swu'])
+  expect(ids({ status: '접수 예정' })).toEqual(['dnue', 'dnue-grad'])
+  const wide = widen(notices, { ...all, status: '마감 임박', region: '대구' }, now)!
+  expect([wide.filter.status, wide.filter.region]).toEqual(['', '대구'])
+  expect(wide.found.map((n) => n.id)).toEqual(['dnue', 'dnue-grad'])
+})
+
+test('요약의 마감 임박은 같은 건수의 목록을 켜고 0건 안내와 초기화가 접수 상태를 푼다', () => {
+  vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] })
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  render(<App />)
+  const chip = (name: string) => within(screen.getByRole('group', { name: '접수 상태' })).getByRole('button', { name })
+  fireEvent.click(within(screen.getByRole('region', { name: '요약' })).getByRole('button', { name: /마감 임박.*1건/ }))
+  expect(chip('마감 임박')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getAllByRole('article')).toHaveLength(1)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '인천대' } })
+  expect(screen.getByText('접수 상태와 관계없이 전체 공고에서 1건 찾았어요')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '전체에서 보기' }))
+  expect(chip('전체 상태')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('article', { name: /인천대학교/ })).toBeInTheDocument()
+  fireEvent.click(chip('접수 예정'))
+  fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }))
+  expect(chip('전체 상태')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('button', { name: '필터 초기화' })).toBeNull()
+})
+
+test('해당자만 내는 서류는 진행률에서 빠지고 이미 체크한 값은 남는다', () => {
+  localStorage.clear()
+  const dnue = notices.find((n) => n.id === 'dnue')!
+  const foreign = '외국 박사학위자는 한국연구재단 신고필증 사본'
+  useStore.setState({ ...useStore.getInitialState(), view: 'all', done: dnue.docs.map((d) => `dnue:${d}`) })
+  render(<App />)
+  const card = within(screen.getByRole('article', { name: /학부 교육학과/ }))
+  expect(card.getByText('서류 4/4')).toBeInTheDocument()
+  expect(card.getByLabelText(foreign)).toBeChecked()
+  fireEvent.click(card.getByLabelText(foreign))
+  expect(card.getByText('서류 4/4')).toBeInTheDocument()
+  expect(within(screen.getByRole('article', { name: /인천대학교/ })).getByText(/^내국인만 해당/)).toBeInTheDocument()
+  for (const n of notices) for (const c of n.conditionalDocs ?? []) expect(n.docs).toContain(c.doc)
 })
 
 test('추천 과목과 전체 과목 수가 유지된다', () => {

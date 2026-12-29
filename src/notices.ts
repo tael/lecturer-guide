@@ -38,23 +38,35 @@ export const formatKst = (iso: string) =>
 export const isSoon = (n: Notice, now: Date) =>
   statusOf(n, now) === 'open' && kstDay(new Date(n.end)) - kstDay(now) <= 3
 
-const CODE = /^(\d{8}|[가-힣]+\d{4}|그룹 \d{3})$/
+export const SOON = '마감 임박'
+/** 접수 상태 필터. 이름이 화면에 그대로 보인다. 접수 중에는 마감 임박도 들어간다 */
+export const STATUSES: Record<string, (n: Notice, now: Date) => boolean> = {
+  [SOON]: isSoon,
+  '접수 중': (n, now) => statusOf(n, now) === 'open',
+  '접수 예정': (n, now) => statusOf(n, now) === 'upcoming',
+}
+
+const CODE =/^(\d{8}|[가-힣]+\d{4}|그룹 \d{3})$/
 /** note 맨 앞에 적힌 대학 내부 공고 번호를 나머지 설명과 나눈다 */
 export function splitNote(note: string): { code: string; rest: string[] } {
   const parts = note.split(' · ').filter(Boolean)
   return CODE.test(parts[0] ?? '') ? { code: parts[0], rest: parts.slice(1) } : { code: '', rest: parts }
 }
 
-export interface Filter { query: string; field: string; region: string; view: View; hidden: string[] }
+export type Sort = 'fit' | 'deadline'
+export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort }
 
+/** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
 
 /**
- * 조건에 맞는 과목만 남긴 공고를 마감 빠른 순으로, 마감된 공고는 뒤로 돌려준다.
- * 추천 보기에서는 적합도가 높은 공고와 과목이 먼저 온다. 분야를 직접 고르면 가리기는 적용하지 않는다
+ * 조건에 맞는 과목만 남긴 공고를 고른 순서로, 마감된 공고는 뒤로 돌려준다.
+ * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 늘 적합도순이다.
+ * 분야를 직접 고르면 가리기는 적용하지 않는다
  */
 export function search(list: Notice[], f: Filter, now: Date): Notice[] {
   return list
+    .filter((n) => !f.status || STATUSES[f.status](n, now))
     .filter((n) => !f.region || n.region.split('·').includes(f.region))
     .map((n) => ({
       ...n,
@@ -63,18 +75,19 @@ export function search(list: Notice[], f: Filter, now: Date): Notice[] {
           inView(c, f.view) &&
           (f.field ? c.field === f.field : !f.hidden.includes(c.field)) &&
           matches(f.query, n.univ, [n.unit, n.region, c.name, c.field, c.note, ...tagsOf(c)]))
-        .sort((a, b) => (f.view === 'fit' ? rankOf(a) - rankOf(b) : 0)),
+        .sort((a, b) => rankOf(a) - rankOf(b)),
     }))
     .filter((n) => n.courses.length > 0)
     .sort((a, b) =>
       Number(statusOf(a, now) === 'closed') - Number(statusOf(b, now) === 'closed') ||
-      (f.view === 'fit' ? best(a) - best(b) : 0) || Date.parse(a.end) - Date.parse(b.end))
+      (f.sort === 'fit' ? best(a) - best(b) : 0) || Date.parse(a.end) - Date.parse(b.end))
 }
 
-/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고 */
+/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 푼다 */
 export function widen(list: Notice[], f: Filter, now: Date): { filter: Filter; found: Notice[] } | undefined {
   const base: Filter = { ...f, view: 'all', field: '' }
-  return [base, { ...base, hidden: [] }, { ...base, hidden: [], region: '' }]
+  const shown: Filter = { ...base, hidden: [] }
+  return [base, shown, { ...shown, status: '' }, { ...shown, region: '' }, { ...shown, status: '', region: '' }]
     .map((filter) => ({ filter, found: search(list, filter, now) }))
     .find((r) => r.found.length > 0)
 }
