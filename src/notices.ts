@@ -1,11 +1,11 @@
 import raw from './data/notices.json'
-import { rankOf, tagsOf } from './fit'
+import { rankOf, showsFit, tagsOf } from './fit'
 import { matches } from './match'
-import type { Course, Notice, Status, View } from './types'
+import type { Course, Interest, Notice, Status, View } from './types'
 
 export const { checkedAt, semester, excluded } = raw
 export const notices = raw.notices as Notice[]
-/** 전체 보기에서 한 번에 가릴 수 있는 분야 */
+/** 관심 계열이 교육인 사람이 전체 보기에서 한 번에 가릴 수 있는 분야 */
 export const HIDEABLE = ['유아·보육', '교과교육']
 
 export const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
@@ -13,6 +13,12 @@ export const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))
 export const inView = (c: Course, view: View) => view === 'all' || c.fit !== undefined
 export const coursesIn = (view: View) => notices.flatMap((n) => n.courses.filter((c) => inView(c, view)))
 export const fieldsIn = (view: View) => [...new Set(coursesIn(view).map((c) => c.field))].sort()
+
+/** 관심 계열 과목이 있는 공고를 앞에 둔다. 관심 계열을 고르지 않았으면 순서를 바꾸지 않는다 */
+export const interestFirst = (a: Notice, b: Notice, interest?: Interest) => {
+  const off = (n: Notice) => Number(!n.courses.some((c) => c.area === interest))
+  return off(a) - off(b)
+}
 
 export function statusOf(n: Notice, now: Date): Status {
   if (now < new Date(n.start)) return 'upcoming'
@@ -82,7 +88,7 @@ export function splitNote(note: string): { code: string; rest: string[] } {
 }
 
 export type Sort = 'fit' | 'deadline'
-export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort; submitted?: string[] }
+export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort; interest?: Interest; submitted?: string[] }
 
 /** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
@@ -102,11 +108,14 @@ export const byDeadline = (list: Notice[], now: Date, since = now) => [...list].
 
 /**
  * 조건에 맞는 과목만 남긴 공고를 고른 순서로, 마감된 공고는 뒤로 돌려준다.
- * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 늘 적합도순이다.
+ * 관심 계열(interest)을 고르면 그 계열의 공고와 과목이 먼저 온다.
+ * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 추천을 보는 사람에게만 적합도순이고, 그 밖에는 공고에 적힌 순서다.
  * 분야를 직접 고르면 가리기는 적용하지 않는다.
  * since 를 주면 그 뒤에 마감된 공고는 있던 자리에 둔다
  */
 export function search(list: Notice[], f: Filter, now: Date, since = now): Notice[] {
+  const ranked = showsFit(f.interest) || f.view === 'fit' || f.sort === 'fit'
+  const offArea = (c: Course) => Number(c.area !== f.interest)
   return list
     .filter((n) => !f.status || STATUSES[f.status](n, listedAt(n, now, since), f.submitted))
     .filter((n) => !f.region || n.region.split('·').includes(f.region))
@@ -116,11 +125,11 @@ export function search(list: Notice[], f: Filter, now: Date, since = now): Notic
         .filter((c) =>
           inView(c, f.view) &&
           (f.field ? c.field === f.field : !f.hidden.includes(c.field)) &&
-          matches(f.query, n.univ, [n.unit, n.region, c.name, c.field, c.note, ...tagsOf(c)]))
-        .sort((a, b) => rankOf(a) - rankOf(b)),
+          matches(f.query, n.univ, [n.unit, n.region, c.name, c.area, c.field, c.note, ...(ranked ? tagsOf(c) : [])]))
+        .sort((a, b) => offArea(a) - offArea(b) || (ranked ? rankOf(a) - rankOf(b) : 0)),
     }))
     .filter((n) => n.courses.length > 0)
-    .sort((a, b) => closedLast(a, b, now, since) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
+    .sort((a, b) => closedLast(a, b, now, since) || interestFirst(a, b, f.interest) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
 }
 
 /** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 풀고, 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */

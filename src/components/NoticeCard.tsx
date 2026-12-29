@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Bookmark, ChevronDown, ClipboardList, ExternalLink, TriangleAlert } from 'lucide-react'
+import { Bookmark, ChevronDown, ClipboardList, ExternalLink, GraduationCap, TriangleAlert } from 'lucide-react'
 import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
 import { checkedAgo, formatKst, needsRecheck, notices, statusOf } from '@/notices'
@@ -125,7 +125,9 @@ export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props)
             </button>
           </div>
           <div className="mt-2 flex items-center gap-3">
-            {thumb && <img src={thumb} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" />}
+            {thumb ? <img src={thumb} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" /> : (
+              <div aria-hidden className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-ink-soft"><GraduationCap size={24} /></div>
+            )}
             <div className="min-w-0">
               <h2 className="text-lg font-bold">{notice.univ}</h2>
               <p className="text-sm text-ink-soft">{notice.unit} · {notice.region}</p>

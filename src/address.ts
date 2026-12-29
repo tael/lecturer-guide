@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { showsFit } from './fit'
 import { fieldsIn, HIDEABLE, notices, REGIONS, STATUSES, type Sort } from './notices'
 import { useStore } from './store'
-import type { View } from './types'
+import type { Interest, View } from './types'
 
 export type Tab = 'list' | 'schedule' | 'saved'
 /** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id */
@@ -12,6 +13,13 @@ type Prefs = Pick<Address, 'view' | 'hidden'>
 
 const known = <T extends string>(value: string | null, options: readonly T[]) => options.find((o) => o === value)
 
+/** 정렬을 고르지 않았을 때의 순서. 주소에는 이와 다를 때만 적는다 */
+export const defaultSort = (view: View): Sort => (view === 'fit' ? 'fit' : 'deadline')
+
+/** 추천 보기, 추천순, 분야 가리기는 관심 계열이 교육인 사람에게만 적용한다. 예전 저장 값이나 링크에 남아 있어도 다른 사람에게는 전체 공고를 연다 */
+const forInterest = (a: Address, interest: Interest): Address =>
+  showsFit(interest) ? a : { ...a, view: 'all', hidden: [], sort: 'deadline' }
+
 /**
  * 주소 쿼리를 화면 상태로 읽는다. 모르는 값은 없는 것으로 본다.
  * 보기 방식이 주소에 없을 때만 브라우저에 저장된 보기와 분야 가리기(prefs)를 쓴다.
@@ -19,7 +27,7 @@ const known = <T extends string>(value: string | null, options: readonly T[]) =>
  */
 function readAddress(search: string, prefs: Prefs): Address {
   const q = new URLSearchParams(search)
-  const base: Address = { tab: 'list', query: '', field: '', region: '', status: '', sort: 'fit', view: 'all', hidden: [], notice: '' }
+  const base: Address = { tab: 'list', query: '', field: '', region: '', status: '', sort: 'deadline', view: 'all', hidden: [], notice: '' }
   const notice = known(q.get('notice'), notices.map((n) => n.id))
   if (notice) return { ...base, notice }
   const linkedView = known(q.get('view'), ['fit', 'all'] as const)
@@ -34,7 +42,7 @@ function readAddress(search: string, prefs: Prefs): Address {
     field: known(q.get('field'), fieldsIn(view)) ?? '',
     region: known(q.get('region'), REGIONS) ?? '',
     status: known(q.get('status'), Object.keys(STATUSES)) ?? '',
-    sort: known(q.get('sort'), ['fit', 'deadline'] as const) ?? base.sort,
+    sort: known(q.get('sort'), ['fit', 'deadline'] as const) ?? defaultSort(view),
   }
 }
 
@@ -49,18 +57,25 @@ function writeAddress(a: Address): string {
   if (a.field) q.set('field', a.field)
   if (a.region) q.set('region', a.region)
   if (a.status) q.set('status', a.status)
-  if (a.sort !== 'fit') q.set('sort', a.sort)
+  if (a.sort !== defaultSort(a.view)) q.set('sort', a.sort)
   return `?${q}`
 }
 
 /** 공고 하나로 바로 가는 전체 주소 */
 export const noticeUrl = (id: string) => `${location.origin}${location.pathname}?${new URLSearchParams({ notice: id })}`
 
-const readCurrent = () => readAddress(location.search, useStore.getState())
+const readCurrent = () => {
+  const { view, hidden, interest } = useStore.getState()
+  // 분야 조건은 보기에 있는 것만 읽으므로, 추천을 보지 않는 사람은 예전에 저장된 추천 보기가 아니라 전체 보기로 읽는다
+  return forInterest(readAddress(location.search, { view: showsFit(interest) ? view : 'all', hidden }), interest)
+}
 
 /** 주소와 맞물린 화면 상태. 링크로 받은 보기 방식은 저장하지 않고, 화면에서 직접 바꾼 것만 저장한다 */
 export function useAddress() {
-  const [address, setAddress] = useState(readCurrent)
+  const [current, setAddress] = useState(readCurrent)
+  // 다른 탭에서 관심 계열을 바꿔도 이 탭에 추천 보기가 남지 않게 한다
+  const interest = useStore((s) => s.interest)
+  const address = useMemo(() => forInterest(current, interest), [current, interest])
   const typing = useRef(false)
   useEffect(() => {
     history.replaceState(history.state, '', writeAddress(readCurrent()))
@@ -70,11 +85,11 @@ export function useAddress() {
   }, [])
 
   const change = (patch: Partial<Address>) => {
-    const next = { ...address, notice: '', ...patch }
+    const { interest, setView, setHidden } = useStore.getState()
+    const next = forInterest({ ...address, notice: '', ...patch }, interest)
     setAddress(next)
-    const { setView, setHidden } = useStore.getState()
     if (patch.view) setView(patch.view)
-    if (next.hidden.join() !== address.hidden.join()) setHidden(next.hidden)
+    if (showsFit(interest) && next.hidden.join() !== address.hidden.join()) setHidden(next.hidden)
     // 이어서 입력하는 검색어는 한 기록으로 묶어, 뒤로 가기가 글자마다 멈추지 않게 한다
     const isTyping = Object.keys(patch).join() === 'query'
     const search = writeAddress(next)
@@ -84,5 +99,11 @@ export function useAddress() {
     }
     typing.current = isTyping
   }
-  return { address, change }
+  /** 관심 계열을 저장하고 전체 보기로 연다. 교육을 고르면 전에 가려 둔 분야를 다시 적용하고, 다른 계열로 바꿔도 가린 설정은 지우지 않는다 */
+  const changeInterest = (next: Interest) => {
+    const { hidden, setInterest } = useStore.getState()
+    setInterest(next)
+    change({ view: 'all', sort: defaultSort('all'), ...(showsFit(next) && { hidden }) })
+  }
+  return { address, change, changeInterest }
 }
