@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
+import { thumbOf } from '@/images'
 import { badge, notices, search, splitNote, statusOf } from '@/notices'
 import { useStore } from '@/store'
 
@@ -63,4 +64,10 @@ test('공고 번호는 설명과 나뉘고 내용은 빠지지 않는다', () =>
   const notes = notices.flatMap((n) => n.courses.map((c) => c.note))
   expect(notes.every((n) => { const { code, rest } = splitNote(n); return [code, ...rest].filter(Boolean).join(' · ') === n })).toBe(true)
   expect(notes.flatMap((n) => splitNote(n).rest).filter((r) => /\d{4}/.test(r))).toEqual([])
+})
+
+test('모든 공고에 서로 다른 썸네일이 있다', () => {
+  const thumbs = notices.map((n) => thumbOf(n.id))
+  expect(thumbs.every(Boolean)).toBe(true)
+  expect(new Set(thumbs).size).toBe(notices.length)
 })

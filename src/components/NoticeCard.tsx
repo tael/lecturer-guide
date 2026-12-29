@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { Bookmark, ChevronDown, ClipboardList, ExternalLink } from 'lucide-react'
+import { thumbOf } from '@/images'
 import { formatKst, notices, statusOf } from '@/notices'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
@@ -47,6 +48,7 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
 
 export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now: Date; openChecklist: boolean }) {
   const { saved, toggleSaved } = useStore()
+  const thumb = thumbOf(notice.id)
   const isSaved = saved.includes(notice.id)
   const isOpen = statusOf(notice, now) === 'open'
   const isUpcoming = statusOf(notice, now) === 'upcoming'
@@ -66,8 +68,13 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
             <Bookmark size={18} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? '저장됨' : '저장'}
           </button>
         </div>
-        <h2 className="mt-2 text-lg font-bold">{notice.univ}</h2>
-        <p className="text-sm text-ink-soft">{notice.unit} · {notice.region}</p>
+        <div className="mt-2 flex items-center gap-3 md:block">
+          {thumb && <img src={thumb} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover md:mb-3 md:h-24 md:w-full" />}
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold">{notice.univ}</h2>
+            <p className="text-sm text-ink-soft">{notice.unit} · {notice.region}</p>
+          </div>
+        </div>
         <p className="mt-1 text-sm font-semibold">
           {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
           <span className="block">{formatKst(notice.end)} 마감</span>

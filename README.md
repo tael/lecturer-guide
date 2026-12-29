@@ -4,6 +4,7 @@
 
 - 스택 : React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Vitest (interior-guide 와 같음)
 - 공고 데이터 : `src/data/notices.json`. 공고를 바꾸면 `checkedAt` 도 바꾼다
+- 썸네일 : `src/assets/notices/<공고 id>.webp` (640px 폭). 공고를 추가하면 같은 이름으로 넣는다
 - 추천 : 과목의 `fit` 에 적합도(`best`, `strong`, `related`)와 근거를 적는다. 과목명만 보지 않고 공고문의 자격·우대 조건까지 보고 정한다. 분야 뱃지 낱말은 `src/fit.ts`
 - 실행 : `npm install`, `npm run dev`
 - 검사 : `npm run lint`, `npm test`, `npm run build`
