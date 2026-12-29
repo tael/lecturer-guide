@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { Filters, HideToggles, type FilterState } from './components/Filters'
+import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
 import hero from './assets/hero.webp'
-import { checkedAt, excluded, notices, search, semester, type Filter } from './notices'
+import { checkedAt, excluded, notices, search, semester, SOON, type Filter, type Sort } from './notices'
 import { useStore } from './store'
 import type { Notice, View } from './types'
 
@@ -17,7 +17,7 @@ const TABS = [
   { id: 'saved', label: '저장', Icon: Bookmark },
 ] as const
 type Tab = (typeof TABS)[number]['id']
-const NO_FILTER: FilterState = { query: '', field: '', region: '' }
+const NO_FILTER: FilterState = { query: '', field: '', region: '', status: '' }
 
 function useNow() {
   const [now, setNow] = useState(() => new Date())
@@ -37,11 +37,12 @@ export default function App() {
   const now = useNow()
   const [tab, setTab] = useState<Tab>('list')
   const [filter, setFilter] = useState(NO_FILTER)
+  const [sort, setSort] = useState<Sort>('fit')
   const { saved, view, hidden, setView, setHidden } = useStore()
-  const conditions = { ...filter, view, hidden }
+  const conditions = { ...filter, view, hidden, sort }
   const list = search(notices, conditions, now)
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
-  const showWide = ({ query, field, region, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region }) }
+  const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     setFilter(NO_FILTER)
@@ -69,14 +70,18 @@ export default function App() {
       <main>
         {tab === 'list' && (
           <>
-            <Overview now={now} onView={changeView} onSchedule={() => go('schedule')} onPick={pick} />
+            <Overview now={now} onView={changeView} onSoon={() => setFilter({ ...NO_FILTER, status: SOON })} onPick={pick} />
             <Filters value={filter} onChange={(v) => setFilter((f) => ({ ...f, ...v }))} onView={changeView} />
-            <div className="my-1 flex min-h-10 flex-wrap items-center gap-x-4 text-sm text-ink-soft">
+            <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
+              <StatusChips value={filter.status} onChange={(status) => setFilter((f) => ({ ...f, status }))} />
               <p role="status">공고 {list.length}건, 과목 {list.flatMap((n) => n.courses).length}개</p>
               {view === 'all' && !filter.field && <HideToggles />}
-              {(filter.query || filter.field || filter.region) && (
-                <button type="button" onClick={() => setFilter(NO_FILTER)} className="ml-auto min-h-10 rounded-lg px-2 font-semibold text-ink hover:bg-primary-soft">필터 초기화</button>
-              )}
+              <div className="ml-auto flex items-center gap-1">
+                {Object.values(filter).some(Boolean) && (
+                  <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
+                )}
+                <SortSelect value={sort} onChange={setSort} />
+              </div>
             </div>
             <div>
               {list.length > 0 ? <Cards list={list} now={now} /> : <NoResult filter={conditions} now={now} onWiden={showWide} />}

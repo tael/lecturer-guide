@@ -9,13 +9,28 @@ import { DeadlineBadge } from './DeadlineBadge'
 
 function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
   const { done, toggleDone } = useStore()
-  const count = notice.docs.filter((d) => done.includes(`${notice.id}:${d}`)).length
+  const conditional = notice.conditionalDocs ?? []
+  const required = notice.docs.filter((d) => !conditional.some((c) => c.doc === d))
+  const count = required.filter((d) => done.includes(`${notice.id}:${d}`)).length
+  const check = (doc: string, note?: string) => {
+    const key = `${notice.id}:${doc}`
+    const on = done.includes(key)
+    return (
+      <label key={doc} className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={on} onChange={() => toggleDone(key)} />
+        <span>
+          <span className={clsx(on && 'text-ink-soft line-through')}>{doc}</span>
+          {note && <span className="block text-ink-soft">{note}</span>}
+        </span>
+      </label>
+    )
+  }
   return (
     <details open={open} className={clsx('group/check rounded-lg border border-line bg-canvas px-3', open ? 'my-3' : 'mt-2 mb-3')}>
       <summary className="flex min-h-11 items-center gap-2 text-sm font-semibold">
         <ClipboardList size={16} aria-hidden className="text-ink-soft" />
         지원 자격과 준비 서류
-        {notice.docs.length > 0 && <span className="tag border border-line bg-white text-ink-soft">서류 {count}/{notice.docs.length}</span>}
+        {required.length > 0 && <span className="tag border border-line bg-white text-ink-soft">서류 {count}/{required.length}</span>}
         <ChevronDown size={18} aria-hidden className="ml-auto text-ink-soft transition-transform group-open/check:rotate-180" />
       </summary>
       <div className="grid gap-5 border-t border-line py-3 text-sm lg:grid-cols-2">
@@ -29,16 +44,13 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
         </div>
         <div>
           <h3 className="font-semibold">준비 서류</h3>
-          {notice.docs.map((d) => {
-            const key = `${notice.id}:${d}`
-            const on = done.includes(key)
-            return (
-              <label key={d} className={clsx('flex min-h-10 items-center gap-3', on && 'text-ink-soft line-through')}>
-                <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={on} onChange={() => toggleDone(key)} />
-                {d}
-              </label>
-            )
-          })}
+          {required.map((d) => check(d))}
+          {conditional.length > 0 && (
+            <div role="group" aria-label="해당하면 내는 서류" className="mt-2 border-t border-line pt-2">
+              <p className="font-semibold">해당하면 내는 서류</p>
+              {conditional.map((c) => check(c.doc, c.note))}
+            </div>
+          )}
           <p className="mt-1 text-ink-soft">전체 제출 서류는 공고 원문에서 확인하세요.</p>
         </div>
       </div>
