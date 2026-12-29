@@ -26,8 +26,20 @@ function univHas(univ: string, q: string): boolean {
     (/^[ㄱ-ㅎ]+$/.test(compact(q)) && names.some((n) => initials(compact(n)).includes(compact(q))))
 }
 
-/** 검색어 전체가 들어 있거나, 띄어 쓴 낱말이 모두 들어 있으면 맞는 것으로 본다 */
-export function matches(query: string, univ: string, texts: string[] = []): boolean {
-  const has = (q: string) => univHas(univ, q) || texts.some((t) => compact(t).includes(compact(q)))
+/** 학과 이름의 준말과 분야 이름. 준말에서 "학과" 를 뗀 것을 열쇠로 쓴다 */
+const MAJORS: Record<string, string> = { 영문: '영어영문', 국문: '국어국문' }
+/** 학과 이름으로 찾은 분야인지. "국어국문학과", "컴퓨터공학" 에서 학과를 뗀 말이 분야를 이루는 낱말과 같아야 한다. "전기전자공학과" 처럼 분야의 낱말을 이어 붙인 이름은 순서가 달라도 맞고, 일부만 같은 "사회학" 과 "사회복지" 는 다르게 본다 */
+function isMajorOf(q: string, field: string): boolean {
+  const name = compact(q)
+  const stem = name.replace(/(학과|학|과)$/, '')
+  if (stem === name) return false
+  const words = [stem, stem.replace(/공$/, ''), name.replace(/과$/, ''), MAJORS[stem]]
+  const parts = field.split(/[·\s]/).map(compact)
+  return [...parts, parts.join(''), [...parts].reverse().join('')].some((f) => f.length > 1 && words.includes(f))
+}
+
+/** 검색어 전체가 들어 있거나, 띄어 쓴 낱말이 모두 들어 있으면 맞는 것으로 본다. field 는 과목의 분야로, 학과 이름으로도 찾는다 */
+export function matches(query: string, univ: string, texts: string[] = [], field = ''): boolean {
+  const has = (q: string) => univHas(univ, q) || isMajorOf(q, field) || texts.some((t) => compact(t).includes(compact(q)))
   return has(query) || query.trim().split(/\s+/).every(has)
 }

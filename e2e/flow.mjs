@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { APPLICANTS, journey } from './applicants.mjs'
 import { launch, openPage, serve } from './browser.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -238,6 +239,7 @@ try {
     ...SIZES.map((s) => ({ name: `${s.width}px`, run: flow(chrome, site.url, s) })),
     ...SIZES.map((s) => ({ name: `${s.width}px 저장 실패`, run: unsaved(chrome, site.url, s) })),
     ...ZOOMS.map((z) => ({ name: z.name, run: zoomed(chrome, site.url, z) })),
+    ...APPLICANTS.map((who) => ({ name: `390px ${who.name}`, run: journey(chrome, site.url, who, { ...SIZES[0], notices, now, setup, inspect }) })),
   ]
   const results = await Promise.race([Promise.allSettled(jobs.map((j) => j.run)), late])
   results.forEach((r, i) => console.log(r.status === 'fulfilled' ? `통과 ${jobs[i].name} : ${r.value.join(', ')}` : `실패 ${jobs[i].name} : ${r.reason.message}`))

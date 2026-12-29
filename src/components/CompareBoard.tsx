@@ -16,6 +16,8 @@ import { CopyLink } from './LinkButton'
 interface Row { name: string; key: (n: Notice) => unknown; value: (n: Notice) => ReactNode }
 
 const Lines = ({ list }: { list: string[] }) => <>{list.map((l) => <span key={l} className="block">{l}</span>)}</>
+const Bullets = ({ list }: { list: string[] }) =>
+  list.length > 0 ? <ul className="list-disc space-y-1 pl-4">{list.map((l) => <li key={l}>{l}</li>)}</ul> : <None />
 const differs = (row: Row, list: Notice[]) => new Set(list.map((n) => JSON.stringify(row.key(n) ?? null))).size > 1
 
 function useRows(now: Date): Row[] {
@@ -32,15 +34,13 @@ function useRows(now: Date): Row[] {
       ),
     },
     { name: '모집 유형', key: (n) => n.jobType, value: (n) => n.jobType },
+    { name: '지원 자격', key: (n) => n.requirements, value: (n) => <Bullets list={n.requirements} /> },
     { name: '학위 조건', key: degreeLines, value: (n) => <Lines list={degreeLines(n)} /> },
     { name: '주당 시수', key: (n) => hoursOf(n.courses), value: (n) => <Hours notice={n} filtered={false} /> },
     { name: '보수·처우', key: (n) => [n.pay, n.benefits ?? []], value: (n) => <Pay notice={n} /> },
     { name: '전형 일정', key: (n) => n.process ?? [], value: (n) => <Steps notice={n} now={now} /> },
     { name: '준비 서류', key: (n) => docLines(n, store, now), value: (n) => <Lines list={docLines(n, store, now)} /> },
-    {
-      name: '접수 주의사항', key: (n) => n.cautions,
-      value: (n) => (n.cautions.length > 0 ? <ul className="list-disc space-y-1 pl-4">{n.cautions.map((c) => <li key={c}>{c}</li>)}</ul> : <None />),
-    },
+    { name: '접수 주의사항', key: (n) => n.cautions, value: (n) => <Bullets list={n.cautions} /> },
   ]
 }
 
