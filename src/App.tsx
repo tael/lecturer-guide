@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
+import { SavedIcsButton } from './components/IcsButton'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
@@ -23,8 +24,11 @@ const NO_FILTER: FilterState = { query: '', field: '', region: '', status: '' }
 function useNow() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(t)
+    // 접수 시작과 마감이 제때 반영되도록 페이지를 연 시각이 아니라 매 분 0초에 맞춘다
+    let t: ReturnType<typeof setTimeout>
+    const schedule = () => { t = setTimeout(() => { setNow(new Date()); schedule() }, 60_000 - (Date.now() % 60_000)) }
+    schedule()
+    return () => clearTimeout(t)
   }, [])
   return now
 }
@@ -43,6 +47,7 @@ export default function App() {
   const { saved, view, hidden, setView, setHidden } = store
   const conditions = { ...filter, view, hidden, sort, submitted: submittedIds(store) }
   const list = search(notices, conditions, now)
+  const savedList = notices.filter((n) => saved.includes(n.id))
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
   const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
@@ -98,7 +103,12 @@ export default function App() {
           </>
         )}
         {tab === 'schedule' && <Schedule now={now} />}
-        {tab === 'saved' && <Cards openChecklist list={notices.filter((n) => saved.includes(n.id))} now={now} empty="저장한 공고가 없습니다." />}
+        {tab === 'saved' && (
+          <>
+            {savedList.length > 0 && <div className="mb-3 flex"><SavedIcsButton list={savedList} /></div>}
+            <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." />
+          </>
+        )}
       </main>
       <footer className="mt-8 text-sm text-ink-soft">{checkedAt} 확인 기준. 접수 일정과 과목은 바뀔 수 있으니 지원 전 공고 원문을 확인하세요.</footer>
     </div>

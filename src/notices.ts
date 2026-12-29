@@ -18,8 +18,11 @@ export function statusOf(n: Notice, now: Date): Status {
 }
 
 const DAY = 86_400_000
+const KST = 9 * 3_600_000
 /** 한국 날짜 번호. 보는 기기의 시간대와 무관하게 센다 */
-const kstDay = (d: Date) => Math.floor((d.getTime() + 9 * 3_600_000) / DAY)
+const kstDay = (d: Date) => Math.floor((d.getTime() + KST) / DAY)
+/** 한국 시각을 2026-12-31T12:00:00 꼴로 적는다. 앞 10자는 날짜, 앞 7자는 달이다 */
+export const kstIso = (d: Date) => new Date(d.getTime() + KST).toISOString().slice(0, 19)
 
 export function badge(n: Notice, now: Date): string {
   const s = statusOf(n, now)
@@ -33,6 +36,12 @@ export const formatKst = (iso: string) =>
   new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(iso))
+
+export interface ScheduleEvent { n: Notice; at: string; end: boolean }
+/** 공고마다 접수 시작과 마감을 뽑아 이른 순으로 늘어놓는다 */
+export const eventsOf = (list: Notice[]): ScheduleEvent[] =>
+  list.flatMap((n) => [{ n, at: n.start, end: false }, { n, at: n.end, end: true }])
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 
 /** 접수 중이고 마감까지 남은 날이 3일 이하인 공고. 제출 완료한 공고(submitted)는 뺀다 */
 export const isSoon = (n: Notice, now: Date, submitted: string[] = []) =>
@@ -83,11 +92,11 @@ export function search(list: Notice[], f: Filter, now: Date): Notice[] {
       (f.sort === 'fit' ? best(a) - best(b) : 0) || Date.parse(a.end) - Date.parse(b.end))
 }
 
-/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 푼다 */
+/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 풀고, 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */
 export function widen(list: Notice[], f: Filter, now: Date): { filter: Filter; found: Notice[] } | undefined {
   const base: Filter = { ...f, view: 'all', field: '' }
-  const shown: Filter = { ...base, hidden: [] }
-  return [base, shown, { ...shown, status: '' }, { ...shown, region: '' }, { ...shown, status: '', region: '' }]
+  return [base, { ...base, status: '' }, { ...base, region: '' }, { ...base, status: '', region: '' }]
+    .flatMap((filter) => [filter, { ...filter, hidden: [] }])
     .map((filter) => ({ filter, found: search(list, filter, now) }))
     .find((r) => r.found.length > 0)
 }

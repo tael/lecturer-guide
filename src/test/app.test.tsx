@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
+import { deadlineIcs } from '@/ics'
 import { matches } from '@/match'
 import { badge, coursesIn, notices, search, splitNote, statusOf, widen } from '@/notices'
 import { useStore } from '@/store'
@@ -238,6 +239,67 @@ test('예전 저장 값을 그대로 읽고, 주의사항은 접수 링크보다
   expect(card.getByLabelText('강의계획서(대학 양식)')).toBeChecked()
   const link = card.getByRole('link', { name: /접수 사이트/ })
   expect(card.getByText('접수 주의사항').compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('캘린더 파일은 서울 시각의 마감과 하루 전 알림을 담고 줄 길이 제한을 지킨다', () => {
+  const ics = deadlineIcs(notices, at('2026-12-29T12:00:00'))
+  expect(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75 && !l.includes('\n'))).toBe(true)
+  const text = ics.replace(/\r\n /g, '')
+  expect(text).toMatch(/BEGIN:VTIMEZONE\r\nTZID:Asia\/Seoul\r\n[^]*TZOFFSETTO:\+0900/)
+  const events = text.split('BEGIN:VEVENT').slice(1)
+  expect(events).toHaveLength(notices.length)
+  expect(events.every((e) => e.includes('\r\nTRIGGER:-P1D\r\n'))).toBe(true)
+  expect(new Set(events.map((e) => /UID:(.*)/.exec(e)![1])).size).toBe(notices.length)
+  expect(events[0]).toContain('\r\nDTSTAMP:20261229T030000Z\r\nDTSTART;TZID=Asia/Seoul:20261231T120000\r\n')
+  expect(events[0]).toContain('한 분야에만 지원 가능\\, 초빙분야 교차 접수 불가\\n접수 사이트')
+})
+
+test('달력에서 날짜를 골라 일정을 보고 공고별, 저장 전체 마감을 파일로 받는다', async () => {
+  vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] })
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), saved: ['dankook', 'inu'] })
+  const blobs: Blob[] = []
+  const create = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { blobs.push(b as Blob); return 'blob:test' })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '일정' }))
+    expect(screen.getByText('지난 일정 4건')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '달력' }))
+    fireEvent.click(screen.getByRole('button', { name: '12월 31일, 접수 마감 2건 서울여자대학교, 단국대학교' }))
+    expect(screen.getAllByText('접수 마감')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /단국대학교.*캘린더 파일 받기/ }))
+    fireEvent.click(screen.getByRole('button', { name: '저장한 마감 2건 캘린더 파일' }))
+    const counts = (await Promise.all(blobs.map((b) => b.text()))).map((t) => t.split('BEGIN:VEVENT').length - 1)
+    expect(counts).toEqual([1, 2])
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }))
+    expect(screen.getByRole('button', { name: '1월 8일, 접수 마감 2건 대구교육대학교' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '다음 달' })).toBeDisabled()
+  } finally {
+    create.mockRestore()
+    click.mockRestore()
+  }
+})
+
+test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야 가리기는 남으며, 인천대 논문은 해당자 서류다', () => {
+  vi.useFakeTimers({ now: at('2026-12-29T09:59:30') })
+  localStorage.clear()
+  const hidden = ['유아·보육', '교과교육']
+  const inu = notices.find((n) => n.id === 'inu')!
+  const required = ['과목별 강의계획서', '자기소개서', '학사·석사·박사 졸업증명서와 성적증명서', '경력 및 재직증명서']
+  useStore.setState({ ...useStore.getInitialState(), view: 'all', hidden, done: required.map((d) => `${inu.id}:${d}`) })
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '접수 중' }))
+  expect(screen.queryByRole('article', { name: /전주교육대학교/ })).toBeNull()
+  act(() => { vi.advanceTimersByTime(30_000) })
+  expect(screen.getByRole('article', { name: /전주교육대학교/ })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '접수 예정' }))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '인천대' } })
+  fireEvent.click(screen.getByRole('button', { name: '전체에서 보기' }))
+  expect(useStore.getState().hidden).toEqual(hidden)
+  const card = within(screen.getByRole('article', { name: /인천대학교/ }))
+  expect(card.getByText('서류 4/4')).toBeInTheDocument()
+  expect(card.getByLabelText(/최종학위논문/)).not.toBeChecked()
 })
 
 test('추천 과목과 전체 과목 수가 유지된다', () => {
