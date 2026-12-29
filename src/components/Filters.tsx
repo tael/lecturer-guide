@@ -7,13 +7,15 @@ import type { View } from '@/types'
 const VIEWS: { id: View; label: string }[] = [{ id: 'fit', label: '교육공학 추천' }, { id: 'all', label: '전체 보기' }]
 const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
 
-function Chips({ label, all, options, value, onChange }: { label: string; all: string; options: string[]; value: string; onChange: (v: string) => void }) {
+interface ChipsProps { label: string; all: string; options: string[]; value: string; onChange: (v: string) => void; className: string }
+
+function Chips({ label, all, options, value, onChange, className }: ChipsProps) {
   return (
-    <div role="group" aria-label={label} className="scroll-row -mx-4 flex gap-1.5 px-4 py-0.5 md:mx-0 md:flex-wrap md:px-0">
+    <div role="group" aria-label={label} className={clsx('flex gap-1', className)}>
       {['', ...options].map((o) => (
         <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(value === o ? '' : o)}
-          className={clsx('min-h-10 shrink-0 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
-            value !== o ? 'bg-white text-ink-soft hover:text-ink' : o ? 'bg-primary text-white' : 'bg-line text-ink')}>
+          className={clsx('min-h-10 shrink-0 rounded-lg border px-2 text-[13px] font-medium whitespace-nowrap transition-colors lg:min-h-9',
+            value !== o ? 'border-line bg-white text-ink-soft hover:text-ink' : o ? 'border-primary bg-primary text-white' : 'border-ink bg-white text-ink')}>
           {o || all}
         </button>
       ))}
@@ -21,44 +23,49 @@ function Chips({ label, all, options, value, onChange }: { label: string; all: s
   )
 }
 
+/** 전체 보기에서 관심 없는 분야를 가리는 버튼 */
+export function HideToggles() {
+  const { hidden, toggleHidden } = useStore()
+  return (
+    <div role="group" aria-label="분야 가리기" className="flex gap-x-3">
+      {HIDEABLE.map((f) => {
+        const on = hidden.includes(f)
+        const Icon = on ? EyeOff : Eye
+        return (
+          <button key={f} type="button" aria-pressed={on} onClick={() => toggleHidden(f)} className={clsx('flex min-h-10 items-center gap-1 text-[13px] font-medium', on ? 'text-ink' : 'text-ink-soft hover:text-ink')}>
+            <Icon size={15} aria-hidden />{f} {on ? '가림' : '가리기'}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export interface FilterState { query: string; field: string; region: string }
 interface Props { value: FilterState; onChange: (v: Partial<FilterState>) => void; onView: (v: View) => void }
 
+/** 두 줄 필터. 좁은 화면은 분야와 지역이 한 줄로 이어지고, 넓은 화면은 지역이 검색창 옆으로 올라간다 */
 export function Filters({ value, onChange, onView }: Props) {
-  const { view, hidden, toggleHidden } = useStore()
+  const view = useStore((s) => s.view)
   return (
-    <div className="mt-6 space-y-2">
-      <div className="flex flex-col gap-2 md:flex-row">
-        <div role="group" aria-label="보기" className="flex rounded-2xl bg-line p-1">
-          {VIEWS.map(({ id, label }) => (
-            <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}
-              className={clsx('min-h-10 flex-1 rounded-xl px-5 font-semibold whitespace-nowrap transition-colors', view === id ? 'bg-white text-primary shadow-sm' : 'text-ink-soft')}>
-              {label} {coursesIn(id).length}
-            </button>
-          ))}
-        </div>
-        <label className="flex min-h-12 flex-1 items-center gap-2 rounded-2xl bg-white px-4 focus-within:outline-2 focus-within:outline-primary">
-          <Search size={18} aria-hidden className="text-ink-soft" /><span className="sr-only">검색</span>
-          <input type="search" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="과목, 대학 검색" className="min-w-0 flex-1 outline-none" />
-        </label>
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="보기" className="flex rounded-lg bg-line p-0.5">
+        {VIEWS.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}
+            className={clsx('min-h-10 rounded-md px-2 text-[13px] font-semibold whitespace-nowrap transition-colors md:px-3', view === id ? 'bg-white text-ink shadow-sm' : 'text-ink-soft')}>
+            {label} {coursesIn(id).length}
+          </button>
+        ))}
       </div>
-      <div className="space-y-1.5 md:flex md:flex-wrap md:gap-x-6 md:gap-y-1.5 md:space-y-0">
-        <Chips label="분야" all="전체 분야" options={fieldsIn(view)} value={value.field} onChange={(field) => onChange({ field })} />
-        <Chips label="지역" all="전체 지역" options={REGIONS} value={value.region} onChange={(region) => onChange({ region })} />
+      <label className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 focus-within:outline-2 focus-within:outline-primary">
+        <Search size={16} aria-hidden className="shrink-0 text-ink-soft" /><span className="sr-only">검색</span>
+        <input type="search" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="과목, 대학 검색" className="w-full min-w-0 outline-none placeholder:text-[13px]" />
+      </label>
+      <div className="scroll-fade -mx-4 flex w-[calc(100%+2rem)] gap-4 lg:contents">
+        <Chips label="분야" all="전체 분야" options={fieldsIn(view)} value={value.field} onChange={(field) => onChange({ field })}
+          className="lg:scroll-fade lg:order-2 lg:-mx-4 lg:w-[calc(100%+2rem)]" />
+        <Chips label="지역" all="전체 지역" options={REGIONS} value={value.region} onChange={(region) => onChange({ region })} className="lg:order-1" />
       </div>
-      {view === 'all' && !value.field && (
-        <div role="group" aria-label="분야 가리기" className="flex flex-wrap gap-x-4">
-          {HIDEABLE.map((f) => {
-            const on = hidden.includes(f)
-            const Icon = on ? EyeOff : Eye
-            return (
-              <button key={f} type="button" aria-pressed={on} onClick={() => toggleHidden(f)} className={clsx('flex min-h-10 items-center gap-1.5 text-sm font-medium', on ? 'text-primary' : 'text-ink-soft')}>
-                <Icon size={16} aria-hidden />{f} {on ? '가림' : '가리기'}
-              </button>
-            )
-          })}
-        </div>
-      )}
     </div>
   )
 }
