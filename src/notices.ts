@@ -1,14 +1,17 @@
 import raw from './data/notices.json'
+import { DEGREES, degreesOf } from './degree'
 import { rankOf, showsFit, tagsOf } from './fit'
 import { matches } from './match'
-import type { Course, Interest, Notice, Status, View } from './types'
+import { AREAS, type Course, type Interest, type Notice, type Status, type View } from './types'
 
 export const { checkedAt, semester, excluded } = raw
 export const notices = raw.notices as Notice[]
 /** 관심 계열이 교육인 사람이 전체 보기에서 한 번에 가릴 수 있는 분야 */
 export const HIDEABLE = ['유아·보육', '교과교육']
 
-export const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
+const regionsOf = (n: Notice) => n.region.split('·')
+/** 한 공고가 여러 직급을 함께 뽑으면 직급마다 나눈다 */
+const jobTypesOf = (n: Notice) => n.jobType.split(/[·,]/).map((t) => t.trim()).filter(Boolean)
 
 export const inView = (c: Course, view: View) => view === 'all' || c.fit !== undefined
 export const coursesIn = (view: View) => notices.flatMap((n) => n.courses.filter((c) => inView(c, view)))
@@ -87,8 +90,38 @@ export function splitNote(note: string): { code: string; rest: string[] } {
   return CODE.test(parts[0] ?? '') ? { code: parts[0], rest: parts.slice(1) } : { code: '', rest: parts }
 }
 
-export type Sort = 'fit' | 'deadline'
-export interface Filter { query: string; field: string; region: string; status: string; view: View; hidden: string[]; sort: Sort; interest?: Interest; submitted?: string[] }
+/** 여러 개 고르는 조건. 순서는 화면의 순서이고, 열쇠는 주소 쿼리 이름이라 바꾸지 않는다 */
+export const FACETS = { area: '계열', region: '지역', jobType: '모집 유형', degree: '학위·경력', field: '분야', status: '접수 상태' } as const
+export type FacetKey = keyof typeof FACETS
+export const FACET_KEYS = Object.keys(FACETS) as FacetKey[]
+export type Facets = Record<FacetKey, string[]>
+/** 검색어와 고른 조건. 빈 배열은 고르지 않은 것이다 */
+export type FilterState = Facets & { query: string }
+export const NO_FILTER: FilterState = { query: '', area: [], region: [], jobType: [], degree: [], field: [], status: [] }
+
+/** 정렬 이름. 추천순은 관심 계열이 교육인 사람에게만 보인다 */
+export const SORTS = { fit: '추천순', deadline: '마감 빠른순', checked: '최근 확인순', courses: '모집 과목 많은순' } as const
+export type Sort = keyof typeof SORTS
+export interface Filter extends FilterState { view: View; hidden: string[]; sort: Sort; interest?: Interest; submitted?: string[] }
+
+/** 공고에 실제로 있는 선택지. 계열과 분야는 지금 보기에 있는 과목에서만 뽑는다 */
+export function optionsOf(key: FacetKey, view: View): string[] {
+  switch (key) {
+    case 'area': return AREAS.filter((a) => coursesIn(view).some((c) => c.area === a))
+    case 'region': return [...new Set(notices.flatMap(regionsOf))]
+    case 'jobType': return [...new Set(notices.flatMap(jobTypesOf))]
+    case 'degree': return DEGREES.filter((d) => notices.some((n) => n.courses.some((c) => degreesOf(n, c).includes(d))))
+    case 'field': return fieldsIn(view)
+    case 'status': return Object.keys(STATUSES)
+  }
+}
+
+/** 조건 하나를 바꾼다. 계열을 고르면 그 계열에 없는 분야는 함께 풀어, 두 조건이 어긋나 0건이 되지 않게 한다 */
+export function setFacet(f: Facets, key: FacetKey, values: string[]): Partial<Facets> {
+  if (key !== 'area' || values.length === 0) return { [key]: values }
+  const fields = new Set(coursesIn('all').filter((c) => values.includes(c.area)).map((c) => c.field))
+  return { area: values, field: f.field.filter((x) => fields.has(x)) }
+}
 
 /** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
@@ -106,8 +139,20 @@ const byEnd = (a: Notice, b: Notice) => Date.parse(a.end) - Date.parse(b.end)
 /** 마감 빠른 순. since 전에 마감된 공고는 뒤로 돌린다 */
 export const byDeadline = (list: Notice[], now: Date, since = now) => [...list].sort((a, b) => closedLast(a, b, now, since) || byEnd(a, b))
 
+/** 정렬마다 두 공고의 앞뒤. 같으면 마감 빠른 순으로 정한다 */
+const COMPARE: Record<Sort, (a: Notice, b: Notice) => number> = {
+  fit: (a, b) => best(a) - best(b),
+  deadline: byEnd,
+  checked: (a, b) => b.checkedAt.localeCompare(a.checkedAt),
+  courses: (a, b) => b.courses.length - a.courses.length,
+}
+/** 고른 값 중 하나라도 맞으면 된다. 고르지 않았으면 모두 맞는다 */
+const hit = (picked: string[], values: string[]) => picked.length === 0 || values.some((v) => picked.includes(v))
+
 /**
  * 조건에 맞는 과목만 남긴 공고를 고른 순서로, 마감된 공고는 뒤로 돌려준다.
+ * 같은 조건에서 고른 값은 하나라도, 서로 다른 조건은 모두 맞아야 한다.
+ * 모집 과목 많은순은 조건에 맞는 과목만 센다.
  * 관심 계열(interest)을 고르면 그 계열의 공고와 과목이 먼저 온다.
  * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 추천을 보는 사람에게만 적합도순이고, 그 밖에는 공고에 적힌 순서다.
  * 분야를 직접 고르면 가리기는 적용하지 않는다.
@@ -117,26 +162,46 @@ export function search(list: Notice[], f: Filter, now: Date, since = now): Notic
   const ranked = showsFit(f.interest) || f.view === 'fit' || f.sort === 'fit'
   const offArea = (c: Course) => Number(c.area !== f.interest)
   return list
-    .filter((n) => !f.status || STATUSES[f.status](n, listedAt(n, now, since), f.submitted))
-    .filter((n) => !f.region || n.region.split('·').includes(f.region))
+    .filter((n) => f.status.length === 0 || f.status.some((s) => STATUSES[s](n, listedAt(n, now, since), f.submitted)))
+    .filter((n) => hit(f.region, regionsOf(n)) && hit(f.jobType, jobTypesOf(n)))
     .map((n) => ({
       ...n,
       courses: n.courses
         .filter((c) =>
           inView(c, f.view) &&
-          (f.field ? c.field === f.field : !f.hidden.includes(c.field)) &&
-          matches(f.query, n.univ, [n.unit, n.region, c.name, c.area, c.field, c.note, ...(ranked ? tagsOf(c) : [])]))
+          (f.field.length > 0 ? f.field.includes(c.field) : !f.hidden.includes(c.field)) &&
+          hit(f.area, [c.area]) &&
+          (f.degree.length === 0 || hit(f.degree, degreesOf(n, c))) &&
+          (!f.query.trim() || matches(f.query, n.univ, [n.unit, n.region, c.name, c.area, c.field, c.note, ...(ranked ? tagsOf(c) : [])])))
         .sort((a, b) => offArea(a) - offArea(b) || (ranked ? rankOf(a) - rankOf(b) : 0)),
     }))
     .filter((n) => n.courses.length > 0)
-    .sort((a, b) => closedLast(a, b, now, since) || interestFirst(a, b, f.interest) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
+    .sort((a, b) => closedLast(a, b, now, since) || interestFirst(a, b, f.interest) || COMPARE[f.sort](a, b) || byEnd(a, b))
 }
 
-/** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 풀고, 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */
-export function widen(list: Notice[], f: Filter, now: Date): { filter: Filter; found: Notice[] } | undefined {
-  const base: Filter = { ...f, view: 'all', field: '' }
-  return [base, { ...base, status: '' }, { ...base, region: '' }, { ...base, status: '', region: '' }]
-    .flatMap((filter) => [filter, { ...filter, hidden: [] }])
-    .map((filter) => ({ filter, found: search(list, filter, now) }))
-    .find((r) => r.found.length > 0)
+/** 선택지마다 그 조건에서 그것만 골랐을 때 나오는 공고 수. 다른 조건은 그대로 두고, 목록의 건수처럼 마감된 공고는 세지 않는다 */
+export function facetCounts(list: Notice[], f: Filter, now: Date, since = now): Record<FacetKey, Record<string, number>> {
+  // 검색어는 한 번만 맞춰 보고, 남은 공고에서 선택지를 하나씩 센다
+  const found = search(list, { ...f, ...NO_FILTER, query: f.query, hidden: [] }, now, since)
+  const count = (key: FacetKey, option: string) =>
+    search(found, { ...f, query: '', ...setFacet(f, key, [option]) }, now, since).filter((n) => statusOf(n, now) !== 'closed').length
+  const counts = (key: FacetKey) => Object.fromEntries(optionsOf(key, f.view).map((o) => [o, count(key, o)]))
+  return Object.fromEntries(FACET_KEYS.map((key) => [key, counts(key)])) as Record<FacetKey, Record<string, number>>
+}
+
+/** 0건일 때 먼저 풀어 볼 순서. 지원할 수 있는지를 가르는 학위와 계열은 나중에 푼다 */
+const RELEASE: FacetKey[] = ['field', 'status', 'jobType', 'region', 'degree', 'area']
+/** 적게 푸는 조합부터 늘어놓는다 */
+const subsets = (keys: FacetKey[]) =>
+  keys.reduce<FacetKey[][]>((sets, k) => [...sets, ...sets.map((s) => [...s, k])], [[]]).sort((a, b) => a.length - b.length)
+
+/** 결과가 0건일 때 전체 보기에서 고른 조건을 되도록 적게 풀어 처음으로 결과가 나오는 조건, 공고, 푼 조건(released). 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */
+export function widen(list: Notice[], f: Filter, now: Date): { filter: Filter; found: Notice[]; released: FacetKey[] } | undefined {
+  for (const released of subsets(RELEASE.filter((k) => f[k].length > 0))) {
+    const base: Filter = { ...f, view: 'all', ...Object.fromEntries(released.map((k) => [k, []])) }
+    for (const filter of [base, { ...base, hidden: [] }]) {
+      const found = search(list, filter, now)
+      if (found.length > 0) return { filter, found, released }
+    }
+  }
 }

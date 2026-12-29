@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { showsFit } from './fit'
-import { fieldsIn, HIDEABLE, notices, REGIONS, STATUSES, type Sort } from './notices'
+import { FACET_KEYS, HIDEABLE, NO_FILTER, notices, optionsOf, SORTS, type Facets, type FilterState, type Sort } from './notices'
 import { useStore } from './store'
 import type { Interest, View } from './types'
 
 export type Tab = 'list' | 'schedule' | 'saved'
 /** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id */
-export interface Address {
-  tab: Tab; query: string; field: string; region: string; status: string; sort: Sort; view: View; hidden: string[]; notice: string
-}
+export interface Address extends FilterState { tab: Tab; sort: Sort; view: View; hidden: string[]; notice: string }
 type Prefs = Pick<Address, 'view' | 'hidden'>
 
 const known = <T extends string>(value: string | null, options: readonly T[]) => options.find((o) => o === value)
 
 /** 정렬을 고르지 않았을 때의 순서. 주소에는 이와 다를 때만 적는다 */
 export const defaultSort = (view: View): Sort => (view === 'fit' ? 'fit' : 'deadline')
+/** 보기를 바꿀 때의 순서. 최근 확인순과 모집 과목 많은순은 어느 보기에나 있으므로 고른 대로 둔다 */
+export const sortFor = (view: View, sort: Sort): Sort => (sort === 'fit' || sort === 'deadline' ? defaultSort(view) : sort)
 
 /** 추천 보기, 추천순, 분야 가리기는 관심 계열이 교육인 사람에게만 적용한다. 예전 저장 값이나 링크에 남아 있어도 다른 사람에게는 전체 공고를 연다 */
 const forInterest = (a: Address, interest: Interest): Address =>
-  showsFit(interest) ? a : { ...a, view: 'all', hidden: [], sort: 'deadline' }
+  showsFit(interest) ? a : { ...a, view: 'all', hidden: [], sort: sortFor('all', a.sort) }
 
 /**
  * 주소 쿼리를 화면 상태로 읽는다. 모르는 값은 없는 것으로 본다.
@@ -27,7 +27,7 @@ const forInterest = (a: Address, interest: Interest): Address =>
  */
 function readAddress(search: string, prefs: Prefs): Address {
   const q = new URLSearchParams(search)
-  const base: Address = { tab: 'list', query: '', field: '', region: '', status: '', sort: 'deadline', view: 'all', hidden: [], notice: '' }
+  const base: Address = { ...NO_FILTER, tab: 'list', sort: 'deadline', view: 'all', hidden: [], notice: '' }
   const notice = known(q.get('notice'), notices.map((n) => n.id))
   if (notice) return { ...base, notice }
   const linkedView = known(q.get('view'), ['fit', 'all'] as const)
@@ -39,10 +39,9 @@ function readAddress(search: string, prefs: Prefs): Address {
     hidden: linkedView || linkedHidden.length > 0 ? linkedHidden : prefs.hidden,
     tab: known(q.get('tab'), ['list', 'schedule', 'saved'] as const) ?? base.tab,
     query: q.get('q') ?? '',
-    field: known(q.get('field'), fieldsIn(view)) ?? '',
-    region: known(q.get('region'), REGIONS) ?? '',
-    status: known(q.get('status'), Object.keys(STATUSES)) ?? '',
-    sort: known(q.get('sort'), ['fit', 'deadline'] as const) ?? defaultSort(view),
+    // 하나만 고르던 때의 링크는 같은 이름의 값이 하나인 것으로 읽힌다
+    ...(Object.fromEntries(FACET_KEYS.map((k) => [k, optionsOf(k, view).filter((o) => q.getAll(k).includes(o))])) as Facets),
+    sort: known(q.get('sort'), Object.keys(SORTS) as Sort[]) ?? defaultSort(view),
   }
 }
 
@@ -54,9 +53,7 @@ function writeAddress(a: Address): string {
   q.set('view', a.view)
   for (const h of a.hidden) q.append('hide', h)
   if (a.query) q.set('q', a.query)
-  if (a.field) q.set('field', a.field)
-  if (a.region) q.set('region', a.region)
-  if (a.status) q.set('status', a.status)
+  for (const k of FACET_KEYS) for (const v of a[k]) q.append(k, v)
   if (a.sort !== defaultSort(a.view)) q.set('sort', a.sort)
   return `?${q}`
 }
@@ -103,7 +100,7 @@ export function useAddress() {
   const changeInterest = (next: Interest) => {
     const { hidden, setInterest } = useStore.getState()
     setInterest(next)
-    change({ view: 'all', sort: defaultSort('all'), ...(showsFit(next) && { hidden }) })
+    change({ view: 'all', sort: sortFor('all', address.sort), ...(showsFit(next) && { hidden }) })
   }
   return { address, change, changeInterest }
 }
