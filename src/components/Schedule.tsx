@@ -1,18 +1,22 @@
 import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
 import { formatKst, notices } from '@/notices'
+import { submittedIds } from '@/progress'
+import { useStore } from '@/store'
 import type { Notice } from '@/types'
+import { ProgressBadge } from './ProgressBadge'
 
 interface Event { n: Notice; at: string; end: boolean }
 
 function Events({ list, past = false }: { list: Event[]; past?: boolean }) {
+  const submitted = submittedIds(useStore())
   return (
     <ol className="surface divide-y divide-line px-5">
       {list.map(({ n, at, end }) => (
         <li key={n.id + at} className={clsx('grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 md:grid-cols-[10rem_5rem_1fr] md:items-center', past && 'text-ink-soft')}>
           <time dateTime={at} className="font-semibold">{formatKst(at)}</time>
-          <span className={clsx('text-sm font-bold', !past && (end ? 'text-accent' : 'text-primary'))}>{end ? '접수 마감' : '접수 시작'}</span>
-          <span className="col-span-2 md:col-span-1">{n.univ} <span className="text-sm text-ink-soft">{n.unit}</span></span>
+          <span className={clsx('text-sm font-bold', !past && (end && !submitted.includes(n.id) ? 'text-accent' : 'text-primary'))}>{end ? '접수 마감' : '접수 시작'}</span>
+          <span className="col-span-2 md:col-span-1">{n.univ} <span className="text-sm text-ink-soft">{n.unit}</span>{end && <> <ProgressBadge notice={n} /></>}</span>
         </li>
       ))}
     </ol>

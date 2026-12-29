@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { coursesIn, formatKst, inView, notices, search, SOON, statusOf } from '@/notices'
+import { submittedIds } from '@/progress'
 import { useStore } from '@/store'
 import type { Notice, View } from '@/types'
 import { DeadlineBadge } from './DeadlineBadge'
@@ -9,12 +10,14 @@ const ITEM = 'min-h-11 items-center gap-2 rounded-lg px-2.5 whitespace-nowrap ho
 
 interface Props { now: Date; onView: (v: View) => void; onSoon: () => void; onPick: (n: Notice) => void }
 
-/** 한 줄 요약. 좁은 화면에는 가장 먼저 마감되는 공고와 마감 임박 건수만 남긴다. 마감 임박은 누르면 나오는 목록과 건수가 같도록 지금 보기에서 센다 */
+/** 한 줄 요약. 좁은 화면에는 가장 먼저 마감되는 공고와 마감 임박 건수만 남긴다. 제출 완료한 공고는 둘 다에서 뺀다. 마감 임박은 누르면 나오는 목록과 건수가 같도록 지금 보기에서 센다 */
 export function Overview({ now, onView, onSoon, onPick }: Props) {
-  const { view, hidden } = useStore()
-  const soon = search(notices, { query: '', field: '', region: '', status: SOON, view, hidden, sort: 'deadline' }, now)
+  const store = useStore()
+  const { view, hidden } = store
+  const submitted = submittedIds(store)
+  const soon = search(notices, { query: '', field: '', region: '', status: SOON, view, hidden, sort: 'deadline', submitted }, now)
   const urgent = notices
-    .filter((n) => statusOf(n, now) === 'open' && n.courses.some((c) => inView(c, view)))
+    .filter((n) => statusOf(n, now) === 'open' && !submitted.includes(n.id) && n.courses.some((c) => inView(c, view)))
     .sort((a, b) => Date.parse(a.end) - Date.parse(b.end)).slice(0, 2)
   const stats = [
     { label: SOON, value: `${soon.length}건`, go: onSoon, always: true },
