@@ -5,6 +5,7 @@ import { Filters, HideToggles, type FilterState } from './components/Filters'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
+import hero from './assets/hero.webp'
 import { checkedAt, excluded, notices, search, semester } from './notices'
 import { useStore } from './store'
 import type { Notice, View } from './types'
@@ -46,15 +47,16 @@ export default function App() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 md:px-6 md:pb-16">
-      <header className="flex items-center justify-between gap-4 py-3 md:py-5">
-        <div>
-          <h1 className="text-xl font-extrabold md:text-2xl">강사 노트</h1>
-          <p className="text-sm text-ink-soft">교육학 박사를 위한 {semester} 대학 강사 공고</p>
+      <header className="surface relative my-3 flex min-h-24 items-center justify-between gap-4 overflow-hidden px-4 md:my-4 md:min-h-36 md:px-6">
+        <img src={hero} alt="" className="absolute inset-y-0 right-0 h-full w-1/2 object-cover object-[50%_60%] mask-l-from-40% lg:w-3/5" />
+        <div className="relative max-w-52 md:max-w-none">
+          <h1 className="text-xl font-extrabold md:text-3xl">강사 노트</h1>
+          <p className="text-sm text-ink-soft md:mt-1 md:text-base">교육학 박사를 위한 {semester} 대학 강사 공고</p>
         </div>
-        <nav aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:gap-1 md:border-0 md:bg-transparent">
+        <nav aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}
-              className={clsx('flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm whitespace-nowrap md:min-h-11 md:flex-row md:gap-2 md:rounded-xl md:px-4 md:text-base',
+              className={clsx('flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm whitespace-nowrap md:min-h-11 md:flex-row md:gap-2 md:rounded-lg md:px-4 md:text-base',
                 tab === id ? 'font-bold text-primary md:bg-primary-soft' : 'text-ink-soft hover:text-ink')}>
               <Icon size={20} aria-hidden />{label}{id === 'saved' && saved.length > 0 && ` ${saved.length}`}
             </button>
