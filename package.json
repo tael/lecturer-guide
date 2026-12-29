@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "node e2e/flow.mjs",
     "typecheck": "tsc -b"
   },
   "dependencies": {

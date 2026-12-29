@@ -217,6 +217,21 @@ export function facetCounts(list: Notice[], f: Filter, now: Date, since = now): 
   return Object.fromEntries(FACET_KEYS.map((key) => [key, counts(key)])) as Record<FacetKey, Record<string, number>>
 }
 
+/** 마감되지 않은 공고 수. 목록 위에 보이는 건수와 같다 */
+export const countActive = (list: Notice[], f: Filter, now: Date) => search(list, f, now).filter((n) => statusOf(n, now) !== 'closed').length
+
+/** 조건 하나를 뺀 결과. patch 는 그 조건을 빼는 값이고, count 는 그때 나오는 공고 수다 */
+export interface Drop { key: FacetKey | 'query' | 'view' | 'hidden'; patch: Partial<Filter>; count: number }
+
+/** 고른 조건을 하나씩만 빼 보고, 공고가 나오는 것만 돌려준다 */
+export function dropOne(list: Notice[], f: Filter, now: Date): Drop[] {
+  const patches: Omit<Drop, 'count'>[] = FACET_KEYS.filter((k) => f[k].length > 0).map((k) => ({ key: k, patch: { [k]: [] } }))
+  if (f.query.trim()) patches.unshift({ key: 'query', patch: { query: '' } })
+  if (f.view === 'fit') patches.push({ key: 'view', patch: { view: 'all' } })
+  if (f.hidden.length > 0 && f.field.length === 0) patches.push({ key: 'hidden', patch: { hidden: [] } })
+  return patches.map((p) => ({ ...p, count: countActive(list, { ...f, ...p.patch }, now) })).filter((d) => d.count > 0)
+}
+
 /** 0건일 때 먼저 풀어 볼 순서. 지원할 수 있는지를 가르는 학위와 계열은 나중에 푼다 */
 const RELEASE: FacetKey[] = ['field', 'status', 'jobType', 'region', 'degree', 'area']
 /** 적게 푸는 조합부터 늘어놓는다 */

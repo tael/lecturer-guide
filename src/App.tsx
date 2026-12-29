@@ -5,6 +5,7 @@ import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
 import { MAX_COMPARE, sortFor, useAddress, type Address, type Tab } from './address'
 import { CompareBoard } from './components/CompareBoard'
 import { CompareTray, type Refused } from './components/CompareTray'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Filters, HideToggles, PickedChips, SortSelect, StatusChips } from './components/Filters'
 import { InterestPrompt, InterestSelect } from './components/InterestPicker'
 import { NoResult } from './components/NoResult'
@@ -14,6 +15,7 @@ import { PrepBoard } from './components/PrepBoard'
 import { Schedule } from './components/Schedule'
 import { SharedDocs } from './components/SharedDocs'
 import { SharedPreview } from './components/SharedPreview'
+import { StorageNotice } from './components/StorageNotice'
 import { TransferPanel } from './components/TransferPanel'
 import hero from './assets/hero.webp'
 import { showsFit } from './fit'
@@ -27,6 +29,9 @@ const TABS = [
   { id: 'schedule', label: '일정', Icon: CalendarDays },
   { id: 'saved', label: '저장', Icon: Bookmark },
 ] as const
+
+/** 공고 탭의 제목. index.html 의 title 과 같다 */
+const TITLE = '강사 노트 | 모든 전공의 대학 강사 공고'
 
 function useNow() {
   const [now, setNow] = useState(() => new Date())
@@ -49,10 +54,9 @@ function focusCard(id: string) {
   card?.focus({ preventScroll: true })
 }
 
-interface CardsProps { list: Notice[]; now: Date; compare: string[]; onCompare: (n: Notice) => void; empty?: string; openChecklist?: boolean; onToggleSaved?: (id: string) => void }
+interface CardsProps { list: Notice[]; now: Date; compare: string[]; onCompare: (n: Notice) => void; openChecklist?: boolean; onToggleSaved?: (id: string) => void }
 
-function Cards({ list, now, compare, onCompare, empty, openChecklist = false, onToggleSaved }: CardsProps) {
-  if (list.length === 0) return <p className="surface p-10 text-center text-ink-soft">{empty}</p>
+function Cards({ list, now, compare, onCompare, openChecklist = false, onToggleSaved }: CardsProps) {
   return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} compared={compare.includes(n.id)} onCompare={onCompare} openChecklist={openChecklist} onToggleSaved={onToggleSaved} />)}</div>
 }
 
@@ -101,9 +105,13 @@ export default function App() {
   const sharedList = byDeadline(notices.filter((n) => shared.includes(n.id)), now, since)
   const sharedTitle = useRef<HTMLHeadingElement>(null)
   const go = (t: Tab) => { change({ tab: t, shared: [] }); window.scrollTo(0, 0) }
-  // 받은 목록의 버튼은 떠나면 사라지므로 초점을 옮겨 간 탭 버튼으로 옮긴다
+  // 화면 낭독기와 방문 기록에서 어느 화면인지 알 수 있게 제목에 탭 이름을 붙인다
+  const place = previewing ? '공유받은 공고 목록' : tab === 'list' ? '' : TABS.find((t) => t.id === tab)!.label
+  useEffect(() => { document.title = place ? `${place} | 강사 노트` : TITLE }, [place])
+  const main = useRef<HTMLElement>(null)
+  // 받은 목록이나 안내의 버튼은 떠나면 사라지므로 초점을 옮겨 간 탭 버튼으로 옮긴다
   const tabs = useRef<HTMLElement>(null)
-  const leaveShared = (t: Tab) => {
+  const leave = (t: Tab) => {
     flushSync(() => go(t))
     tabs.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true })
   }
@@ -162,7 +170,7 @@ export default function App() {
           <h1 className="text-xl font-extrabold md:text-3xl">강사 노트</h1>
           <p className="text-sm text-ink-soft md:mt-1 md:text-base">모든 전공을 위한 {semester} 대학 강사 공고</p>
         </div>
-        <nav ref={tabs} aria-label="메뉴"className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
+        <nav ref={tabs} aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} type="button" aria-current={!previewing && tab === id ? 'page' : undefined} onClick={() => go(id)}
               className={clsx('flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm whitespace-nowrap md:min-h-11 md:flex-row md:gap-2 md:rounded-lg md:px-4 md:text-base',
@@ -172,9 +180,13 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main>
+      <main ref={main} tabIndex={-1} className="outline-none">
+        <StorageNotice onDone={() => main.current?.focus({ preventScroll: true })} onOpenSaved={() => leave('saved')} />
+        <p role="status" className="sr-only">{compared.length > 0 && `비교 목록에 공고 ${compared.length}건`}</p>
+        {/* 한 탭에서 오류가 나도 다른 탭은 이어서 쓴다 */}
+        <ErrorBoundary key={previewing ? 'shared' : tab}>
         {previewing && (
-          <SharedPreview list={sharedList} missing={shared.length - sharedList.length} titleRef={sharedTitle} onLeave={leaveShared}>
+          <SharedPreview list={sharedList} missing={shared.length - sharedList.length} titleRef={sharedTitle} onLeave={leave}>
             {sharedList.length > 0 && <Cards {...cards} list={sharedList} />}
           </SharedPreview>
         )}
@@ -198,8 +210,8 @@ export default function App() {
             <PickedChips value={filter} onRemove={relax} />
             {noInterest && active.length > 0 && <p className="mb-2 text-sm text-ink-soft">지금은 {interest} 계열 공고가 없어 다른 계열 공고를 보여 드립니다.</p>}
             <div>
-              {list.length > 0 ? <Cards {...cards} list={shown} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
-                <NoResult filter={conditions} now={now} onWiden={({ area, region, jobType, degree, field, status, view, hidden }) => relax({ area, region, jobType, degree, field, status, view, hidden })} />
+              {shown.length > 0 ? <Cards {...cards} list={shown} /> : (
+                <NoResult filter={conditions} now={now} allClosed={list.length > 0} onDrop={relax} onWiden={({ area, region, jobType, degree, field, status, view, hidden }) => relax({ area, region, jobType, degree, field, status, view, hidden })} />
               )}
             </div>
             {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards {...cards} list={closed} /></Fold>}
@@ -214,11 +226,18 @@ export default function App() {
             <TransferPanel list={savedList} />
             {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={(n) => focusCard(n.id)} />}
             <SharedDocs list={savedList} now={now} />
-            <div ref={savedCards} tabIndex={-1}>
-              <Cards {...cards} openChecklist list={savedList} empty="저장한 공고가 없습니다." onToggleSaved={unsave} />
+            <div ref={savedCards} tabIndex={-1} className={clsx(savedList.length === 0 && 'surface px-4 py-8 text-center')}>
+              {savedList.length > 0 ? <Cards {...cards} openChecklist list={savedList} onToggleSaved={unsave} /> : (
+                <>
+                  <p className="font-semibold">저장한 공고가 없습니다.</p>
+                  <p className="mt-1 text-sm text-ink-soft">공고에서 저장을 누르면 마감과 준비 서류를 여기에서 이어서 볼 수 있습니다.</p>
+                  <button type="button" onClick={() => leave('list')} className="mt-3 min-h-11 rounded-lg bg-primary px-5 font-semibold text-white">공고 보러 가기</button>
+                </>
+              )}
             </div>
           </>
         )}
+        </ErrorBoundary>
       </main>
       {tray && <CompareTray list={compared} refused={refused} onOpen={openBoard} onClear={clearCompare} />}
       {board && <CompareBoard list={compared} now={now} onRemove={removeCompared} onClose={() => closeBoard()} />}

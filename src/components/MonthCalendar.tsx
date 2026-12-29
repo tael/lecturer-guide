@@ -90,7 +90,7 @@ export function MonthCalendar({ events, now }: { events: ScheduleEvent[]; now: D
         </table>
       </section>
       <div className="my-1 flex min-h-11 items-center justify-between gap-3">
-        <h3 ref={heading} tabIndex={-1} role="status" className="font-semibold">{picked ? dayLabel(picked) : monthName} 일정 {shown.length}건</h3>
+        <div role="status"><h3 ref={heading} tabIndex={-1} className="font-semibold">{picked ? dayLabel(picked) : monthName} 일정 {shown.length}건</h3></div>
         {picked && <button type="button" onClick={showMonth} className="min-h-11 rounded-lg px-2 text-sm font-semibold hover:bg-primary-soft">이 달 일정 모두 보기</button>}
       </div>
       {shown.length > 0 ? <Events list={shown} now={now} /> : <p className="surface p-10 text-center text-ink-soft">이 달에는 일정이 없습니다.</p>}
