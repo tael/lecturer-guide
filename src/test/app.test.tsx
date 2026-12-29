@@ -1,15 +1,17 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
 import { deadlineIcs } from '@/ics'
 import { matches } from '@/match'
-import { badge, coursesIn, notices, search, splitNote, statusOf, widen } from '@/notices'
+import { badge, coursesIn, needsRecheck, notices, search, splitNote, statusOf, widen } from '@/notices'
 import { useStore } from '@/store'
 
 const at = (s: string) => new Date(`${s}+09:00`)
 const all = { query: '', field: '', region: '', status: '', view: 'all' as const, hidden: [], sort: 'fit' as const }
+// 마감된 공고는 접히므로, 실행한 날짜에 따라 결과가 달라지지 않게 시각을 고정한다
+beforeEach(() => { vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] }) })
 afterEach(() => { vi.useRealTimers() })
 const dankook = notices.find((n) => n.id === 'dankook')!
 
@@ -281,7 +283,9 @@ test('달력에서 날짜를 골라 일정을 보고 공고별, 저장 전체 �
   }
 })
 
-test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야 가리기는 남으며, 인천대 논문은 해당자 서류다', () => {
+test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야 가리기는 남으며, 인천대 논문은 면제 사유를 체크해야 진행률에서 빠진다', () => {
+  // 날짜만 고정한 공통 설정을 풀고 타이머까지 가짜로 바꾼다
+  vi.useRealTimers()
   vi.useFakeTimers({ now: at('2026-12-29T09:59:30') })
   localStorage.clear()
   const hidden = ['유아·보육', '교과교육']
@@ -298,8 +302,59 @@ test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야
   fireEvent.click(screen.getByRole('button', { name: '전체에서 보기' }))
   expect(useStore.getState().hidden).toEqual(hidden)
   const card = within(screen.getByRole('article', { name: /인천대학교/ }))
-  expect(card.getByText('서류 4/4')).toBeInTheDocument()
+  expect(card.getByText('서류 4/5')).toBeInTheDocument()
   expect(card.getByLabelText(/최종학위논문/)).not.toBeChecked()
+  fireEvent.click(card.getByLabelText('논문 없이 학위를 취득해 내지 않음'))
+  expect(card.getByText('서류 4/4')).toBeInTheDocument()
+  expect(card.queryByLabelText(/최종학위논문/)).toBeNull()
+  for (const n of notices) for (const w of n.waivers ?? []) expect(n.docs).toContain(w.doc)
+})
+
+test('확인한 지 3일이 넘은 접수 중 공고만 원문 재확인을 권한다', () => {
+  const jnue = notices.find((n) => n.id === 'jnue')!
+  expect(needsRecheck(jnue, at('2027-01-01T23:59:00'))).toBe(false)
+  expect(needsRecheck(jnue, at('2027-01-02T00:00:00'))).toBe(true)
+  expect(needsRecheck({ ...jnue, checkedAt: '2027-01-02' }, at('2027-01-02T00:00:00'))).toBe(false)
+  vi.setSystemTime(at('2027-01-02T12:00:00'))
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'all' })
+  render(<App />)
+  const open = within(screen.getByRole('article', { name: /전주교육대학교/ }))
+  expect(open.getByText('12월 29일 원문 확인')).toBeInTheDocument()
+  expect(open.getByText('원문을 확인한 지 4일 지났습니다')).toBeInTheDocument()
+  expect(open.getByRole('link', { name: /공고 원문/ })).toHaveAttribute('href', jnue.sourceUrl)
+  const upcoming = within(screen.getByRole('article', { name: /학부 교육학과/ }))
+  expect(upcoming.getByText('12월 29일 원문 확인')).toBeInTheDocument()
+  expect(upcoming.queryByText(/원문을 확인한 지/)).toBeNull()
+})
+
+test('마감된 공고는 목록 아래에 접히고 건수에서 빠지며 검색으로 찾을 수 있다', () => {
+  vi.setSystemTime(at('2027-01-02T12:00:00'))
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'all' })
+  render(<App />)
+  const foldOf = (id: string) => document.getElementById(`notice-${id}`)!.closest('details')
+  expect(screen.getByText(/^공고 4건/)).toBeInTheDocument()
+  const fold = screen.getByText('마감된 공고 2건').closest('details')
+  expect(fold).not.toHaveAttribute('open')
+  expect([foldOf('dankook'), foldOf('swu'), foldOf('jnue')]).toEqual([fold, fold, null])
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '단국대' } })
+  expect(screen.getByText('조건에 맞는 공고가 모두 마감되었습니다.')).toBeInTheDocument()
+  expect(foldOf('dankook')).toBe(screen.getByText('마감된 공고 1건').closest('details'))
+})
+
+test('이 달 일정 모두 보기를 누르면 초점이 일정 제목으로 옮겨 간다', () => {
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '일정' }))
+  fireEvent.click(screen.getByRole('button', { name: '달력' }))
+  fireEvent.click(screen.getByRole('button', { name: /^12월 31일/ }))
+  const button = screen.getByRole('button', { name: '이 달 일정 모두 보기' })
+  button.focus()
+  fireEvent.click(button)
+  expect(button).not.toBeInTheDocument()
+  expect(screen.getByText(/^12월 일정/)).toHaveFocus()
 })
 
 test('추천 과목과 전체 과목 수가 유지된다', () => {

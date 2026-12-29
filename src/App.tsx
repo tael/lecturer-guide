@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
@@ -8,7 +8,7 @@ import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
 import hero from './assets/hero.webp'
-import { checkedAt, excluded, notices, search, semester, SOON, type Filter, type Sort } from './notices'
+import { checkedAt, excluded, notices, search, semester, SOON, statusOf, type Filter, type Sort } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Notice, View } from './types'
@@ -38,6 +38,19 @@ function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; no
   return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} />)}</div>
 }
 
+/** 목록 아래에 접어 두는 묶음 */
+function Fold({ title, className, children }: { title: string; className: string; children: ReactNode }) {
+  return (
+    <details className={clsx('group/fold', className)}>
+      <summary className="flex min-h-12 items-center gap-2 font-semibold text-ink-soft">
+        {title}
+        <ChevronDown size={18} aria-hidden className="transition-transform group-open/fold:rotate-180" />
+      </summary>
+      {children}
+    </details>
+  )
+}
+
 export default function App() {
   const now = useNow()
   const [tab, setTab] = useState<Tab>('list')
@@ -47,6 +60,8 @@ export default function App() {
   const { saved, view, hidden, setView, setHidden } = store
   const conditions = { ...filter, view, hidden, sort, submitted: submittedIds(store) }
   const list = search(notices, conditions, now)
+  const active = list.filter((n) => statusOf(n, now) !== 'closed')
+  const closed = list.filter((n) => statusOf(n, now) === 'closed')
   const savedList = notices.filter((n) => saved.includes(n.id))
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
   const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
@@ -81,7 +96,7 @@ export default function App() {
             <Filters value={filter} onChange={(v) => setFilter((f) => ({ ...f, ...v }))} onView={changeView} />
             <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
               <StatusChips value={filter.status} onChange={(status) => setFilter((f) => ({ ...f, status }))} />
-              <p role="status">공고 {list.length}건, 과목 {list.flatMap((n) => n.courses).length}개</p>
+              <p role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
               {view === 'all' && !filter.field && <HideToggles />}
               <div className="ml-auto flex items-center gap-1">
                 {Object.values(filter).some(Boolean) && (
@@ -91,15 +106,12 @@ export default function App() {
               </div>
             </div>
             <div>
-              {list.length > 0 ? <Cards list={list} now={now} /> : <NoResult filter={conditions} now={now} onWiden={showWide} />}
+              {list.length > 0 ? <Cards list={active} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : <NoResult filter={conditions} now={now} onWiden={showWide} />}
             </div>
-            <details className="group mt-6">
-              <summary className="flex min-h-12 items-center gap-2 font-semibold text-ink-soft">
-                확인했지만 제외한 대학 {excluded.length}곳
-                <ChevronDown size={18} aria-hidden className="transition-transform group-open:rotate-180" />
-              </summary>
+            {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards list={closed} now={now} /></Fold>}
+            <Fold title={`확인했지만 제외한 대학 ${excluded.length}곳`} className={closed.length > 0 ? 'mt-1' : 'mt-6'}>
               <ul className="space-y-2 text-sm text-ink-soft">{excluded.map((x) => <li key={x.univ}><b className="font-semibold text-ink">{x.univ}</b> {x.reason}</li>)}</ul>
-            </details>
+            </Fold>
           </>
         )}
         {tab === 'schedule' && <Schedule now={now} />}
@@ -110,7 +122,7 @@ export default function App() {
           </>
         )}
       </main>
-      <footer className="mt-8 text-sm text-ink-soft">{checkedAt} 확인 기준. 접수 일정과 과목은 바뀔 수 있으니 지원 전 공고 원문을 확인하세요.</footer>
+      <footer className="mt-8 text-sm text-ink-soft">공고 목록은 {checkedAt} 확인 기준. 접수 일정과 과목은 바뀔 수 있으니 지원 전 공고 원문을 확인하세요.</footer>
     </div>
   )
 }
