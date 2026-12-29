@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Bookmark, ChevronDown, ClipboardList, ExternalLink, GraduationCap, TriangleAlert } from 'lucide-react'
+import { Bookmark, ChevronDown, ClipboardList, Columns2, ExternalLink, GraduationCap, TriangleAlert } from 'lucide-react'
 import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
 import { checkedAgo, formatKst, formatStepDate, needsRecheck, nextStep, notices, statusOf, stepBadge } from '@/notices'
@@ -96,10 +96,10 @@ function SourceLink({ notice, now, stale, className }: { notice: Notice; now: Da
   )
 }
 
-/** onToggleSaved 를 주면 저장 버튼이 저장 값을 바로 바꾸는 대신 부른다 */
-interface Props { notice: Notice; now: Date; openChecklist: boolean; onToggleSaved?: (id: string) => void }
+/** compared 는 비교하려고 고른 공고인지. onToggleSaved 를 주면 저장 버튼이 저장 값을 바로 바꾸는 대신 부른다 */
+interface Props { notice: Notice; now: Date; compared: boolean; onCompare: (n: Notice) => void; openChecklist: boolean; onToggleSaved?: (id: string) => void }
 
-export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props) {
+export function NoticeCard({ notice, now, compared, onCompare, openChecklist, onToggleSaved }: Props) {
   const store = useStore()
   const { saved, toggleSaved } = store
   const thumb = thumbOf(notice.id)
@@ -121,10 +121,16 @@ export function NoticeCard({ notice, now, openChecklist, onToggleSaved }: Props)
         <div>
           <div className="-my-2.5 flex items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1"><DeadlineBadge notice={notice} now={now} /><ProgressBadge notice={notice} /></div>
-            <button type="button" aria-pressed={isSaved} onClick={() => (onToggleSaved ?? toggleSaved)(notice.id)}
-              className={clsx('-mr-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold hover:bg-canvas', isSaved ? 'text-primary' : 'text-ink-soft')}>
-              <Bookmark size={18} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? '저장됨' : '저장'}
-            </button>
+            <div className="-mr-2 flex shrink-0">
+              <button type="button" aria-pressed={compared} onClick={() => onCompare(notice)}
+                className={clsx('flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold', compared ? 'bg-primary-soft text-primary' : 'text-ink-soft hover:bg-canvas')}>
+                <Columns2 size={18} aria-hidden />비교
+              </button>
+              <button type="button" aria-pressed={isSaved} onClick={() => (onToggleSaved ?? toggleSaved)(notice.id)}
+                className={clsx('flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold hover:bg-canvas', isSaved ? 'text-primary' : 'text-ink-soft')}>
+                <Bookmark size={18} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />{isSaved ? '저장됨' : '저장'}
+              </button>
+            </div>
           </div>
           <div className="mt-2 flex items-center gap-3">
             {thumb ? <img src={thumb} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" /> : (

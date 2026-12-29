@@ -5,8 +5,11 @@ import { useStore } from './store'
 import type { Interest, View } from './types'
 
 export type Tab = 'list' | 'schedule' | 'saved'
-/** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id */
-export interface Address extends FilterState { tab: Tab; sort: Sort; view: View; hidden: string[]; notice: string }
+/** 나란히 비교할 수 있는 공고 수 */
+export const MIN_COMPARE = 2
+export const MAX_COMPARE = 4
+/** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id, compare 는 비교하려고 고른 순서대로의 공고 id, board 는 비교 창이 열려 있는지 */
+export interface Address extends FilterState { tab: Tab; sort: Sort; view: View; hidden: string[]; notice: string; compare: string[]; board: boolean }
 type Prefs = Pick<Address, 'view' | 'hidden'>
 
 const known = <T extends string>(value: string | null, options: readonly T[]) => options.find((o) => o === value)
@@ -27,12 +30,13 @@ const forInterest = (a: Address, interest: Interest): Address =>
  */
 function readAddress(search: string, prefs: Prefs): Address {
   const q = new URLSearchParams(search)
-  const base: Address = { ...NO_FILTER, tab: 'list', sort: 'deadline', view: 'all', hidden: [], notice: '' }
+  const base: Address = { ...NO_FILTER, tab: 'list', sort: 'deadline', view: 'all', hidden: [], notice: '', compare: [], board: false }
   const notice = known(q.get('notice'), notices.map((n) => n.id))
   if (notice) return { ...base, notice }
   const linkedView = known(q.get('view'), ['fit', 'all'] as const)
   const linkedHidden = HIDEABLE.filter((h) => q.getAll('hide').includes(h))
   const view = linkedView ?? prefs.view
+  const compare = [...new Set(q.getAll('compare'))].filter((id) => notices.some((n) => n.id === id)).slice(0, MAX_COMPARE)
   return {
     ...base,
     view,
@@ -42,6 +46,8 @@ function readAddress(search: string, prefs: Prefs): Address {
     // 하나만 고르던 때의 링크는 같은 이름의 값이 하나인 것으로 읽힌다
     ...(Object.fromEntries(FACET_KEYS.map((k) => [k, optionsOf(k, view).filter((o) => q.getAll(k).includes(o))])) as Facets),
     sort: known(q.get('sort'), Object.keys(SORTS) as Sort[]) ?? defaultSort(view),
+    compare,
+    board: compare.length > 0 && q.get('board') === 'open',
   }
 }
 
@@ -55,11 +61,17 @@ function writeAddress(a: Address): string {
   if (a.query) q.set('q', a.query)
   for (const k of FACET_KEYS) for (const v of a[k]) q.append(k, v)
   if (a.sort !== defaultSort(a.view)) q.set('sort', a.sort)
+  for (const id of a.compare) q.append('compare', id)
+  if (a.board) q.set('board', 'open')
   return `?${q}`
 }
 
 /** 공고 하나로 바로 가는 전체 주소 */
 export const noticeUrl = (id: string) => `${location.origin}${location.pathname}?${new URLSearchParams({ notice: id })}`
+
+/** 고른 공고의 비교 창을 바로 여는 전체 주소. 보던 조건은 담지 않는다 */
+export const compareUrl = (ids: string[]) =>
+  `${location.origin}${location.pathname}?${new URLSearchParams([...ids.map((id) => ['compare', id]), ['board', 'open']])}`
 
 const readCurrent = () => {
   const { view, hidden, interest } = useStore.getState()
@@ -74,9 +86,17 @@ export function useAddress() {
   const interest = useStore((s) => s.interest)
   const address = useMemo(() => forInterest(current, interest), [current, interest])
   const typing = useRef(false)
+  // 기록에는 그때 고른 공고가 적혀 있으므로, 뒤로 가거나 앞으로 가도 지금 고른 공고를 잇는다
+  const picked = useRef(current.compare)
   useEffect(() => {
     history.replaceState(history.state, '', writeAddress(readCurrent()))
-    const onPop = () => { typing.current = false; setAddress(readCurrent()) }
+    const onPop = () => {
+      typing.current = false
+      const popped = readCurrent()
+      const next = { ...popped, compare: picked.current, board: popped.board && picked.current.length > 0 }
+      history.replaceState(history.state, '', writeAddress(next))
+      setAddress(next)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -85,13 +105,16 @@ export function useAddress() {
     const { interest, setView, setHidden } = useStore.getState()
     const next = forInterest({ ...address, notice: '', ...patch }, interest)
     setAddress(next)
+    picked.current = next.compare
     if (patch.view) setView(patch.view)
     if (showsFit(interest) && next.hidden.join() !== address.hidden.join()) setHidden(next.hidden)
     // 이어서 입력하는 검색어는 한 기록으로 묶어, 뒤로 가기가 글자마다 멈추지 않게 한다
     const isTyping = Object.keys(patch).join() === 'query'
+    // 비교할 공고를 담고 빼거나 비교 창을 닫는 것은 기록을 늘리지 않는다. 여는 것만 남겨 뒤로 가기로 닫을 수 있다
+    const isPicking = Object.keys(patch).join() === 'compare' || patch.board === false
     const search = writeAddress(next)
     if (search !== location.search) {
-      if (isTyping && typing.current) history.replaceState(null, '', search)
+      if (isPicking || (isTyping && typing.current)) history.replaceState(null, '', search)
       else history.pushState(null, '', search)
     }
     typing.current = isTyping

@@ -17,6 +17,12 @@
   html {
     scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
     @media (width >= 48rem) { scroll-padding-bottom: 0; }
+    /* 비교할 공고 줄이 떠 있으면 그 높이만큼 더 비운다 */
+    &:has([data-compare-tray]) {
+      scroll-padding-bottom: calc(13rem + env(safe-area-inset-bottom));
+      @media (width >= 48rem) { scroll-padding-bottom: 9rem; }
+    }
+    &:has(dialog[open]) { overflow: hidden; }
   }
   body {
     margin: 0;
