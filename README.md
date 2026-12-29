@@ -36,3 +36,4 @@
 - 주소 : 검색 조건, 보기 방식, 탭, 공고 링크(`?notice=<공고 id>`), 비교 링크(`?compare=<공고 id>&compare=<공고 id>&board=open`)의 쿼리는 `src/address.ts` 가 읽고 쓴다. 공유된 링크가 깨지지 않게 쿼리 이름과 공고 `id` 는 바꾸지 않는다. 여러 개 고른 조건은 같은 이름을 되풀이해 적는다(`region=서울&region=대구`). 필터 조건은 화면의 이름이 그대로 쿼리 값이라, 이름을 바꾸면 예전 링크에서 그 조건만 무시된다
 - 검사 : `npm run lint`, `npm test`, `npm run build`
 - 시험 : 화면 시험 `src/test/app.test.tsx` 는 정해 둔 공고 6건만 읽어 공고가 늘어도 기대값이 그대로다. 실제 공고 전체의 형식은 `src/test/data.test.tsx` 가 검사한다
+- 없는 주소 : `public/404.html` 을 지우지 않는다. 이 파일이 없으면 Cloudflare Pages 가 아직 퍼지지 않은 JS, CSS 요청에 첫 화면 HTML 을 200 으로 주고, 그 응답이 브라우저에 캐시되어 빈 화면이 나온다
