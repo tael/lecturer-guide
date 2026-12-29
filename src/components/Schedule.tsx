@@ -7,7 +7,7 @@ interface Event { n: Notice; at: string; end: boolean }
 
 function Events({ list, past = false }: { list: Event[]; past?: boolean }) {
   return (
-    <ol className="divide-y divide-line rounded-3xl bg-white px-5 shadow-card md:px-7">
+    <ol className="surface divide-y divide-line px-5">
       {list.map(({ n, at, end }) => (
         <li key={n.id + at} className={clsx('grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 md:grid-cols-[10rem_5rem_1fr] md:items-center', past && 'text-ink-soft')}>
           <time dateTime={at} className="font-semibold">{formatKst(at)}</time>
@@ -27,7 +27,7 @@ export function Schedule({ now }: { now: Date }) {
   const next = events.filter((e) => new Date(e.at) > now)
   return (
     <>
-      {next.length > 0 ? <Events list={next} /> : <p className="rounded-3xl bg-white p-10 text-center text-ink-soft shadow-card">남은 접수 일정이 없습니다.</p>}
+      {next.length > 0 ? <Events list={next} /> : <p className="surface p-10 text-center text-ink-soft">남은 접수 일정이 없습니다.</p>}
       {past.length > 0 && (
         <details className="group mt-4">
           <summary className="flex min-h-12 items-center gap-2 font-semibold text-ink-soft">

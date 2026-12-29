@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { Filters, type FilterState } from './components/Filters'
+import { Filters, HideToggles, type FilterState } from './components/Filters'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
@@ -27,8 +27,8 @@ function useNow() {
 }
 
 function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; now: Date; empty: string; openChecklist?: boolean }) {
-  if (list.length === 0) return <p className="rounded-3xl bg-white p-10 text-center text-ink-soft shadow-card">{empty}</p>
-  return <div className="space-y-4">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} />)}</div>
+  if (list.length === 0) return <p className="surface p-10 text-center text-ink-soft">{empty}</p>
+  return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} />)}</div>
 }
 
 export default function App() {
@@ -45,11 +45,11 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-28 md:px-6 md:pb-16">
-      <header className="flex items-center justify-between gap-4 py-5 md:py-8">
+    <div className="mx-auto max-w-6xl px-4 pb-28 md:px-6 md:pb-16">
+      <header className="flex items-center justify-between gap-4 py-3 md:py-5">
         <div>
-          <h1 className="text-2xl font-extrabold md:text-3xl">강사 노트</h1>
-          <p className="mt-0.5 text-sm text-ink-soft md:text-base">교육학 박사를 위한 {semester} 대학 강사 공고</p>
+          <h1 className="text-xl font-extrabold md:text-2xl">강사 노트</h1>
+          <p className="text-sm text-ink-soft">교육학 박사를 위한 {semester} 대학 강사 공고</p>
         </div>
         <nav aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:static md:gap-1 md:border-0 md:bg-transparent">
           {TABS.map(({ id, label, Icon }) => (
@@ -64,12 +64,13 @@ export default function App() {
       <main>
         {tab === 'list' && (
           <>
-            <Overview now={now} onView={changeView} onSchedule={() => go('schedule')} onSaved={() => go('saved')} onPick={pick} />
+            <Overview now={now} onView={changeView} onSchedule={() => go('schedule')} onPick={pick} />
             <Filters value={filter} onChange={(v) => setFilter((f) => ({ ...f, ...v }))} onView={changeView} />
-            <div className="mt-4 mb-2 flex min-h-10 items-center justify-between text-sm text-ink-soft">
+            <div className="my-1 flex min-h-10 flex-wrap items-center gap-x-4 text-sm text-ink-soft">
               <p role="status">공고 {list.length}건, 과목 {list.flatMap((n) => n.courses).length}개</p>
+              {view === 'all' && !filter.field && <HideToggles />}
               {(filter.query || filter.field || filter.region) && (
-                <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-10 rounded-xl px-3 font-semibold text-primary hover:bg-primary-soft">필터 초기화</button>
+                <button type="button" onClick={() => setFilter(NO_FILTER)} className="ml-auto min-h-10 rounded-lg px-2 font-semibold text-ink hover:bg-primary-soft">필터 초기화</button>
               )}
             </div>
             <div>
