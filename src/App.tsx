@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
 import { Filters, HideToggles, type FilterState } from './components/Filters'
+import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
 import { Schedule } from './components/Schedule'
 import hero from './assets/hero.webp'
-import { checkedAt, excluded, notices, search, semester } from './notices'
+import { checkedAt, excluded, notices, search, semester, type Filter } from './notices'
 import { useStore } from './store'
 import type { Notice, View } from './types'
 
@@ -27,7 +28,7 @@ function useNow() {
   return now
 }
 
-function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; now: Date; empty: string; openChecklist?: boolean }) {
+function Cards({ list, now, empty, openChecklist = false }: { list: Notice[]; now: Date; empty?: string; openChecklist?: boolean }) {
   if (list.length === 0) return <p className="surface p-10 text-center text-ink-soft">{empty}</p>
   return <div className="space-y-3">{list.map((n) => <NoticeCard key={n.id} notice={n} now={now} openChecklist={openChecklist} />)}</div>
 }
@@ -36,9 +37,11 @@ export default function App() {
   const now = useNow()
   const [tab, setTab] = useState<Tab>('list')
   const [filter, setFilter] = useState(NO_FILTER)
-  const { saved, view, hidden, setView } = useStore()
-  const list = search(notices, { ...filter, view, hidden }, now)
+  const { saved, view, hidden, setView, setHidden } = useStore()
+  const conditions = { ...filter, view, hidden }
+  const list = search(notices, conditions, now)
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
+  const showWide = ({ query, field, region, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region }) }
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     setFilter(NO_FILTER)
@@ -76,7 +79,7 @@ export default function App() {
               )}
             </div>
             <div>
-              <Cards list={list} now={now} empty={view === 'fit' ? '추천 과목 중에는 없습니다. 전체 보기에서 찾아보세요.' : '조건에 맞는 공고가 없습니다.'} />
+              {list.length > 0 ? <Cards list={list} now={now} /> : <NoResult filter={conditions} now={now} onWiden={showWide} />}
             </div>
             <details className="group mt-6">
               <summary className="flex min-h-12 items-center gap-2 font-semibold text-ink-soft">

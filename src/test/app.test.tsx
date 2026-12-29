@@ -3,7 +3,8 @@ import { expect, test } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
-import { badge, notices, search, splitNote, statusOf } from '@/notices'
+import { matches } from '@/match'
+import { badge, coursesIn, notices, search, splitNote, statusOf } from '@/notices'
 import { useStore } from '@/store'
 
 const at = (s: string) => new Date(`${s}+09:00`)
@@ -70,4 +71,42 @@ test('모든 공고에 서로 다른 썸네일이 있다', () => {
   const thumbs = notices.map((n) => thumbOf(n.id))
   expect(thumbs.every(Boolean)).toBe(true)
   expect(new Set(thumbs).size).toBe(notices.length)
+})
+
+test.each([
+  ['서울여대', ['swu']], ['서울여자대학교', ['swu']], ['여대', ['swu']], ['SWU', ['swu']],
+  ['서울 여대', ['swu']], ['서울여 대', ['swu']], ['서울여자', ['swu']], ['ㅅㅇㅇㄷ', ['swu']],
+  ['대구교대', ['dnue', 'dnue-grad']], ['대구교육대학교', ['dnue', 'dnue-grad']],
+  ['전주교대', ['jnue']], ['인천대', ['inu']], ['단국대', ['dankook']], ['단국대 죽전', ['dankook']],
+  ['서울대', []], ['대구대학교', []],
+])('대학 이름 %s 검색', (query, ids) => {
+  expect(search(notices, { ...all, query }, at('2026-12-29T12:00:00')).map((n) => n.id).sort()).toEqual([...ids].sort())
+})
+
+test('약칭과 정식 명칭은 어느 쪽에 적혀 있어도 서로 찾는다', () => {
+  for (const [short, full] of [['서울여대', '서울여자대학교'], ['대구교대', '대구교육대학교'], ['한양사이버대', '한양사이버대학교'], ['서울과기대', '서울과학기술대학교'], ['한국외대', '한국외국어대학교']]) {
+    expect(matches(short, full)).toBe(true)
+    expect(matches(full, short)).toBe(true)
+  }
+})
+
+test('추천 보기에서 0건이면 전체 결과 건수를 알리고 한 번에 넘어간다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), hidden: ['유아·보육'] })
+  render(<App />)
+  const box = screen.getByRole('searchbox')
+  fireEvent.change(box, { target: { value: '서울여대' } })
+  expect(screen.getByText('전체 공고에서 1건 찾았어요')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '전체에서 보기' }))
+  expect(screen.getByRole('article', { name: /서울여자대학교/ })).toBeInTheDocument()
+  expect(box).toHaveValue('서울여대')
+  fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }))
+  expect(box).toHaveValue('')
+  fireEvent.change(box, { target: { value: '한양사이버대' } })
+  expect(screen.getByText(/확인했지만 제외했습니다/)).toBeInTheDocument()
+})
+
+test('추천 과목과 전체 과목 수가 유지된다', () => {
+  expect([coursesIn('fit').length, coursesIn('all').length]).toEqual([13, 54])
+  expect(search(notices, all, at('2026-12-29T12:00:00')).flatMap((n) => n.courses)).toHaveLength(54)
 })
