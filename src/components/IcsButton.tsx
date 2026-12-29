@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { CalendarPlus } from 'lucide-react'
 import { deadlineIcs } from '@/ics'
+import { statusOf } from '@/notices'
 import type { Notice } from '@/types'
 
 function download(name: string, content: string) {
@@ -26,8 +27,9 @@ export function IcsButton({ notice: n, className }: { notice: Notice; className?
   )
 }
 
-/** 저장한 공고의 마감을 파일 하나로 받는 버튼. 저장한 공고가 없으면 보이지 않는다 */
-export function SavedIcsButton({ list }: { list: Notice[] }) {
+/** 저장한 공고의 남은 마감을 파일 하나로 받는 버튼. 남은 마감이 없으면 보이지 않는다 */
+export function SavedIcsButton({ list: saved, now }: { list: Notice[]; now: Date }) {
+  const list = saved.filter((n) => statusOf(n, now) !== 'closed')
   if (list.length === 0) return null
   return (
     <button type="button" onClick={() => download('강사노트-저장한-공고.ics', deadlineIcs(list, new Date()))}

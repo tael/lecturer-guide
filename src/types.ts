@@ -7,8 +7,8 @@ export interface ConditionalDoc { doc: string; note?: string }
 /** 모두 내지만 정해진 사유가 있으면 빠지는 서류. doc 은 docs 에 있는 이름 그대로 적고, label 은 그 사유이자 체크 저장 값의 열쇠다 */
 export interface Waiver { doc: string; label: string }
 export type DocKind = 'degree' | 'career' | 'plan' | 'intro' | 'foreign'
-/** 다른 대학도 함께 요구하는 서류. doc 은 docs 에 있는 이름 그대로 적고, issuedWithin 은 공고에 적힌 발급 기한(개월) */
-export interface SharedDoc { doc: string; kind: DocKind; issuedWithin?: number }
+/** 다른 대학도 함께 요구하는 서류. doc 은 docs 에 있는 이름 그대로 적고, issuedWithin 은 공고에 적힌 발급 기한(개월). same 이 같은 서류끼리만 한 번에 체크할 수 있다 */
+export interface SharedDoc { doc: string; kind: DocKind; same?: string; issuedWithin?: number }
 /** cautions 는 어기면 접수가 안 되거나 심사에서 빠지는 조건. 카드에 바로 보이므로 how, requirements 에 다시 적지 않는다 */
 export interface Notice {
   id: string; univ: string; unit: string; region: string; start: string; end: string

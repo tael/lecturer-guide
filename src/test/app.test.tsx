@@ -480,6 +480,67 @@ test('공고 링크를 복사해 열면 보기 설정이나 마감과 관계없�
   expect(useStore.getState().view).toBe('fit')
 })
 
+test('함께 준비할 서류는 요구가 같은 공고끼리만 한 번에 체크된다', () => {
+  localStorage.clear()
+  const final = '최종학위기 사본 또는 최종학력증명서'
+  useStore.setState({ ...useStore.getInitialState(), saved: ['dankook', 'dnue'], done: [`dnue:${final}`] })
+  const first = visit('?tab=saved')
+  const degree = () => within(within(screen.getByRole('region', { name: '함께 준비할 서류' })).getByText('졸업·학위·성적증명서').closest('details')!)
+  expect(degree().getByLabelText(/^대구교육대학교/)).toBeChecked()
+  expect(degree().queryByLabelText(/모두 준비됨/)).toBeNull()
+  first.unmount()
+
+  useStore.setState({ saved: ['dankook', 'inu', 'dnue', 'dnue-grad'] })
+  visit('?tab=saved')
+  fireEvent.click(degree().getByLabelText('대구교육대학교 2건 모두 준비됨'))
+  expect(useStore.getState().done).toEqual([`dnue:${final}`, `dnue-grad:${final}`])
+  expect(degree().getByLabelText('단국대학교, 인천대학교 2건 모두 준비됨')).not.toBeChecked()
+})
+
+test('누른 버튼이나 카드가 사라져도 초점이 이어지고, 마감 임박에서 제출 완료한 공고는 조건을 바꿀 때 빠진다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), saved: ['swu', 'dankook'] })
+  const first = visit('?view=all&status=마감 임박')
+  const swu = () => screen.queryByRole('article', { name: /서울여자대학교/ })
+  const submit = within(swu()!).getByRole('button', { name: '제출 완료' })
+  submit.focus()
+  fireEvent.click(submit)
+  expect(submit).toHaveFocus()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '대학교' } })
+  expect(swu()).toBeNull()
+  const reset = screen.getByRole('button', { name: '필터 초기화' })
+  reset.focus()
+  fireEvent.click(reset)
+  expect(screen.getByText(/^공고 6건/)).toHaveFocus()
+  first.unmount()
+
+  visit('?tab=saved')
+  fireEvent.click(within(swu()!).getByRole('button', { name: '저장됨' }))
+  expect(screen.getByRole('article', { name: /단국대학교/ })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '저장됨' }))
+  expect(screen.getByText('저장한 공고가 없습니다.').parentElement).toHaveFocus()
+})
+
+test('마감되거나 제출한 공고에는 할 일을 권하지 않고, 다른 탭에서 바꾼 저장 값을 덮어쓰지 않는다', () => {
+  vi.setSystemTime(at('2027-01-02T12:00:00'))
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), saved: ['dankook', 'inu'], progress: { inu: 'submitted' } })
+  visit('?tab=saved')
+  expect(screen.getByRole('button', { name: '저장한 마감 1건 캘린더 파일' })).toBeInTheDocument()
+  expect(screen.queryByText('시작 전')).toBeNull()
+  const inu = within(screen.getByRole('article', { name: /인천대학교/ }))
+  expect(inu.queryByText(/원문을 확인한 지/)).toBeNull()
+  fireEvent.click(inu.getByRole('button', { name: '제출 완료' }))
+  expect(inu.getByText(/원문을 확인한 지/)).toBeInTheDocument()
+
+  const stored = JSON.parse(localStorage.getItem('lecturer-guide')!)
+  stored.state.saved.push('jnue')
+  localStorage.setItem('lecturer-guide', JSON.stringify(stored))
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'lecturer-guide' })) })
+  fireEvent.click(within(screen.getByRole('article', { name: /전주교육대학교/ })).getByRole('button', { name: '준비 중' }))
+  expect(useStore.getState().saved).toEqual(['dankook', 'inu', 'jnue'])
+})
+
 test('보고 있는 동안 마감되거나 재확인 안내가 떠도 카드의 자리와 초점이 남는다', () => {
   vi.useRealTimers()
   vi.useFakeTimers({ now: at('2026-12-31T11:59:30') })

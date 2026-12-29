@@ -1,15 +1,44 @@
 import clsx from 'clsx'
 import { ChevronDown } from 'lucide-react'
-import { sharedGroups, type SharedGroup } from '@/prep'
+import { sharedGroups, type SharedEntry, type SharedGroup } from '@/prep'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
 
 const CHECK = 'size-5 shrink-0 accent-primary'
 
-function Group({ group: g }: { group: SharedGroup }) {
+const univsOf = (entries: SharedEntry[]) => [...new Set(entries.map((e) => e.n.univ))].join(', ')
+
+/** 같은 서류를 요구하는 공고 묶음. 두 건 이상이면 한 번에 체크할 수 있다. whole 은 그 종류의 공고가 모두 이 묶음인지 */
+function Bundle({ entries, whole }: { entries: SharedEntry[]; whole: boolean }) {
   const { toggleDone, setDone } = useStore()
+  const on = entries.filter((e) => e.on).length
+  const allOn = on === entries.length
+  return (
+    <div>
+      {entries.length > 1 && (
+        <label className="flex min-h-11 items-center gap-3 border-b border-line py-1.5 font-semibold">
+          <input type="checkbox" className={CHECK} checked={allOn}
+            ref={(el) => { if (el) el.indeterminate = !allOn && on > 0 }}
+            onChange={() => setDone(entries.map((e) => e.key), !allOn)} />
+          {`${whole ? '' : `${univsOf(entries)} `}${entries.length}건 모두 준비됨`}
+        </label>
+      )}
+      {entries.map((e) => (
+        <label key={e.key} className="flex min-h-11 items-center gap-3 py-1.5">
+          <input type="checkbox" className={CHECK} checked={e.on} onChange={() => toggleDone(e.key)} />
+          <span className="min-w-0">
+            <span className="block font-medium">{e.n.univ} {e.n.unit}</span>
+            <span className={clsx('block text-ink-soft', e.on && 'line-through')}>{e.doc}</span>
+            {e.note && <span className="block text-ink-soft">{e.note}</span>}
+          </span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
+function Group({ group: g }: { group: SharedGroup }) {
   const allOn = g.left.length === 0
-  const univs = [...new Set(g.left.map((e) => e.n.univ))].join(', ')
   return (
     <li>
       <details className="group/doc">
@@ -20,30 +49,13 @@ function Group({ group: g }: { group: SharedGroup }) {
               {g.conditional && <span className="tag border border-line text-ink-soft">해당자만</span>}
               <span className="tag border border-line text-ink-soft">준비 {g.entries.length - g.left.length}/{g.entries.length}</span>
             </span>
-            {!allOn && <span className="mt-1 block text-sm text-ink-soft">남은 곳 {univs}</span>}
+            {!allOn && <span className="mt-1 block text-sm text-ink-soft">남은 곳 {univsOf(g.left)}</span>}
             {g.strictest && <span className="mt-1 block text-sm">공고에 적힌 가장 짧은 발급 기한 {g.strictest.issuedWithin}개월 이내({g.strictest.n.univ})</span>}
           </span>
           <ChevronDown size={18} aria-hidden className="shrink-0 text-ink-soft transition-transform group-open/doc:rotate-180" />
         </summary>
-        <div role="group" aria-label={g.label} className="mb-3 rounded-lg bg-canvas px-3 py-1 text-sm">
-          {g.reusable && (
-            <label className="flex min-h-11 items-center gap-3 border-b border-line font-semibold">
-              <input type="checkbox" className={CHECK} checked={allOn}
-                ref={(el) => { if (el) el.indeterminate = !allOn && g.left.length < g.entries.length }}
-                onChange={() => setDone(g.entries.map((e) => e.key), !allOn)} />
-              {g.entries.length}건 모두 준비됨
-            </label>
-          )}
-          {g.entries.map((e) => (
-            <label key={e.key} className="flex min-h-11 items-center gap-3 py-1.5">
-              <input type="checkbox" className={CHECK} checked={e.on} onChange={() => toggleDone(e.key)} />
-              <span className="min-w-0">
-                <span className="block font-medium">{e.n.univ} {e.n.unit}</span>
-                <span className={clsx('block text-ink-soft', e.on && 'line-through')}>{e.doc}</span>
-                {e.note && <span className="block text-ink-soft">{e.note}</span>}
-              </span>
-            </label>
-          ))}
+        <div role="group" aria-label={g.label} className="mb-3 divide-y divide-line rounded-lg bg-canvas px-3 py-1 text-sm">
+          {g.bundles.map((b) => <Bundle key={b[0].key} entries={b} whole={b.length === g.entries.length} />)}
         </div>
       </details>
     </li>

@@ -10,6 +10,7 @@ interface State {
   setView: (view: View) => void; setHidden: (hidden: string[]) => void
   setProgress: (id: string, progress?: Progress) => void; toggleStep: (id: string, key: string) => void
 }
+const STORAGE_KEY = 'lecturer-guide'
 const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 const add = (list: string[], v: string) => (list.includes(v) ? list : [...list, v])
 
@@ -26,6 +27,9 @@ export const useStore = create<State>()(
       setProgress: (id, progress) => set((s) => ({ progress: { ...s.progress, [id]: progress }, saved: progress ? add(s.saved, id) : s.saved })),
       toggleStep: (id, key) => set((s) => ({ steps: flip(s.steps, key), saved: s.steps.includes(key) ? s.saved : add(s.saved, id) })),
     }),
-    { name: 'lecturer-guide' },
+    { name: STORAGE_KEY },
   ),
 )
+
+// 다른 탭에서 바꾼 저장 값을 바로 읽는다. 읽지 않으면 이 탭에서 다음에 저장할 때 그 값을 예전 값으로 덮어쓴다
+window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) void useStore.persist.rehydrate() })
