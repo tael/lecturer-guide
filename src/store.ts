@@ -6,6 +6,7 @@ interface State {
   saved: string[]; done: string[]; view: View; hidden: string[]
   progress: Partial<Record<string, Progress>>; steps: string[]
   toggleSaved: (id: string) => void; toggleDone: (key: string) => void
+  setDone: (keys: string[], on: boolean) => void
   setView: (view: View) => void; toggleHidden: (field: string) => void; setHidden: (hidden: string[]) => void
   setProgress: (id: string, progress?: Progress) => void; toggleStep: (id: string, key: string) => void
 }
@@ -18,6 +19,7 @@ export const useStore = create<State>()(
       saved: [], done: [], view: 'fit', hidden: [], progress: {}, steps: [],
       toggleSaved: (id) => set((s) => ({ saved: flip(s.saved, id) })),
       toggleDone: (key) => set((s) => ({ done: flip(s.done, key) })),
+      setDone: (keys, on) => set((s) => ({ done: on ? keys.reduce(add, s.done) : s.done.filter((k) => !keys.includes(k)) })),
       setView: (view) => set({ view }),
       toggleHidden: (field) => set((s) => ({ hidden: flip(s.hidden, field) })),
       setHidden: (hidden) => set({ hidden }),

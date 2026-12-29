@@ -6,6 +6,9 @@ const ALIASES: Record<string, string[]> = {
   대구교육대학교: ['대구교대', 'DNUE'],
   전주교육대학교: ['전주교대', 'JNUE'],
   한양사이버대학교: ['한양사이버대', '한사대', 'HYCU'],
+  부산대학교: ['PNU'],
+  강원대학교: ['KNU'],
+  서울교육대학교: ['SNUE'],
 }
 const SHORT: Record<string, string> = { 여자: '여', 교육: '교', 과학기술: '과기', 외국어: '외' }
 const CHOSEONG = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'

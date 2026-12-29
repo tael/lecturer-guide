@@ -6,6 +6,7 @@ import { thumbOf } from '@/images'
 import { deadlineIcs } from '@/ics'
 import { matches } from '@/match'
 import { badge, coursesIn, needsRecheck, notices, search, splitNote, statusOf, widen } from '@/notices'
+import { sharedGroups } from '@/prep'
 import { useStore } from '@/store'
 
 const at = (s: string) => new Date(`${s}+09:00`)
@@ -355,6 +356,61 @@ test('이 달 일정 모두 보기를 누르면 초점이 일정 제목으로 �
   fireEvent.click(button)
   expect(button).not.toBeInTheDocument()
   expect(screen.getByText(/^12월 일정/)).toHaveFocus()
+})
+
+test('저장 탭 현황판은 마감 빠른 순으로 남은 서류, 상태, 시간을 보이고 누르면 카드로 간다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), saved: ['dnue', 'jnue', 'inu', 'dankook', 'swu'], progress: { swu: 'submitted' }, done: ['dankook:강의계획서(대학 양식)'] })
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /저장 5/ }))
+  const rows = within(screen.getByRole('region', { name: '지원 준비 현황' })).getAllByRole('listitem')
+  const expected = [
+    [/서울여자대학교/, /제출 완료/, /1일 23시간 남음/],
+    [/단국대학교/, /시작 전/, /남은 서류 2개/, /2일 남음/],
+    [/인천대학교/, /남은 서류 5개/, /6일 4시간 남음/],
+    [/전주교육대학교/, /서류는 공고 원문 확인/],
+    [/대구교육대학교/, /남은 서류 4개/, /접수 시작까지 5일 22시간/],
+  ]
+  expect(rows).toHaveLength(expected.length)
+  expected.forEach((texts, i) => texts.forEach((t) => expect(rows[i]).toHaveTextContent(t)))
+  expect(rows[0]).not.toHaveTextContent('남은 서류')
+  fireEvent.click(within(rows[2]).getByRole('button'))
+  const card = screen.getByRole('article', { name: /인천대학교/ })
+  expect(card).toHaveFocus()
+  expect(scroll.mock.contexts).toEqual([card])
+})
+
+test('함께 준비할 서류를 한 번에 체크하면 공고 카드에 반영되고 제출했거나 마감된 공고는 빠진다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), saved: ['dankook', 'inu', 'swu'], done: ['inu:자기소개서'] })
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /저장 3/ }))
+  const shared = within(screen.getByRole('region', { name: '함께 준비할 서류' }))
+  const degree = () => shared.getByText('졸업·학위·성적증명서').closest('details')!
+  expect(degree()).toHaveTextContent('준비 0/3')
+  expect(degree()).toHaveTextContent('3개월 이내(단국대학교)')
+  fireEvent.click(within(degree()).getByLabelText(/^단국대학교/))
+  expect(degree()).toHaveTextContent('6개월 이내(서울여자대학교)')
+  fireEvent.click(within(degree()).getByLabelText('3건 모두 준비됨'))
+  expect(degree()).toHaveTextContent('준비 3/3')
+  expect(within(screen.getByRole('article', { name: /인천대학교/ })).getByText('서류 2/5')).toBeInTheDocument()
+  fireEvent.click(within(screen.getByRole('article', { name: /서울여자대학교/ })).getByRole('button', { name: '제출 완료' }))
+  expect(degree()).toHaveTextContent('준비 2/2')
+  expect(shared.queryByText('자기소개서')).toBeNull()
+  const ids = (now: string) => sharedGroups(notices, useStore.getState(), at(now)).flatMap((g) => g.entries.map((e) => e.n.id))
+  expect(ids('2026-12-31T11:59:00')).toContain('dankook')
+  expect(ids('2026-12-31T12:00:00')).not.toContain('dankook')
+  for (const n of notices) for (const d of n.sharedDocs ?? []) expect(n.docs).toContain(d.doc)
+})
+
+test.each([['PNU', '부산대학교'], ['KNU', '강원대학교'], ['SNUE', '서울교육대학교']])('제외한 대학은 영문 약칭 %s 로도 이유가 나온다', (query, univ) => {
+  localStorage.clear()
+  useStore.setState(useStore.getInitialState())
+  render(<App />)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+  expect(screen.getByText(/확인했지만 제외했습니다/)).toHaveTextContent(univ)
 })
 
 test('추천 과목과 전체 과목 수가 유지된다', () => {
