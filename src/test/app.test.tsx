@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
+import { degreesOf } from '@/degree'
 import { tagsOf } from '@/fit'
 import { thumbOf } from '@/images'
 import { deadlineIcs } from '@/ics'
 import { matches } from '@/match'
-import { badge, coursesIn, needsRecheck, notices, search, splitNote, statusOf, widen } from '@/notices'
+import { badge, coursesIn, facetCounts, needsRecheck, NO_FILTER, notices, search, splitNote, statusOf, widen } from '@/notices'
 import { sharedGroups } from '@/prep'
 import { useStore } from '@/store'
 
@@ -18,7 +19,7 @@ vi.mock('@/data/notices.json', async (importOriginal) => {
 })
 
 const at= (s: string) => new Date(`${s}+09:00`)
-const all = { query: '', field: '', region: '', status: '', view: 'all' as const, hidden: [], sort: 'fit' as const }
+const all = { ...NO_FILTER, view: 'all' as const, hidden: [], sort: 'fit' as const }
 // 마감된 공고는 접히므로, 실행한 날짜에 따라 결과가 달라지지 않게 시각을 고정한다
 // 화면 상태가 주소에 남으므로 시험마다 빈 주소에서 시작한다
 beforeEach(() => { vi.useFakeTimers({ now: at('2026-12-29T12:00:00'), toFake: ['Date'] }); history.replaceState(null, '', '/') })
@@ -33,7 +34,7 @@ test('마감 시각을 기준으로 상태가 바뀐다', () => {
 })
 
 test('분야로 거르면 맞는 과목만 남고 마감된 공고는 뒤로 간다', () => {
-  const r = search(notices, { ...all, field: '교육공학·디지털' }, at('2027-01-05T00:00:00'))
+  const r = search(notices, { ...all, field: ['교육공학·디지털'] }, at('2027-01-05T00:00:00'))
   expect(r.map((n) => n.id)).toEqual(['dnue', 'dnue-grad', 'dankook'])
   expect(r.every((n) => n.courses.every((c) => c.field === '교육공학·디지털'))).toBe(true)
 })
@@ -61,7 +62,7 @@ test('가린 분야는 전체 보기에서 빠지고 분야를 직접 고르면 
   const now = at('2026-12-29T12:00:00')
   const names = (f: object) => search(notices, { ...all, hidden: ['유아·보육'], ...f }, now).flatMap((n) => n.courses.map((c) => c.name))
   expect(names({})).not.toContain('어린이집운영관리')
-  expect(names({ field: '유아·보육' })).toContain('어린이집운영관리')
+  expect(names({ field: ['유아·보육'] })).toContain('어린이집운영관리')
 })
 
 test('첫 화면은 전체 공고이고, 교육을 고른 사람만 추천 보기를 오간다', () => {
@@ -72,7 +73,7 @@ test('첫 화면은 전체 공고이고, 교육을 고른 사람만 추천 보�
   expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
   expect(screen.queryByText('1순위')).toBeNull()
   expect(screen.queryByRole('button', { name: /교육공학 추천/ })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '교육' }))
+  fireEvent.click(within(screen.getByRole('region', { name: '어떤 계열의 강의를 찾으세요?' })).getByRole('button', { name: '교육' }))
   expect(screen.getByText('어린이집운영관리')).toBeInTheDocument()
   expect(screen.getAllByText('1순위').length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: /교육공학 추천/ }))
@@ -236,12 +237,12 @@ test('탈락 위험 주의사항은 접힌 영역 밖에 한 번만 보이고 �
 test('접수 상태로 거르고 정렬하며 0건이면 접수 상태를 지역보다 먼저 푼다', () => {
   const now = at('2026-12-29T12:00:00')
   const ids = (f: object) => search(notices, { ...all, ...f }, now).map((n) => n.id)
-  expect(ids({ status: '마감 임박' })).toEqual(['dankook', 'swu'])
-  expect(ids({ status: '마감 임박', sort: 'deadline' })).toEqual(['swu', 'dankook'])
-  expect(ids({ status: '접수 중' })).toEqual(['dankook', 'inu', 'jnue', 'swu'])
-  expect(ids({ status: '접수 예정' })).toEqual(['dnue', 'dnue-grad'])
-  const wide = widen(notices, { ...all, status: '마감 임박', region: '대구' }, now)!
-  expect([wide.filter.status, wide.filter.region]).toEqual(['', '대구'])
+  expect(ids({ status: ['마감 임박'] })).toEqual(['dankook', 'swu'])
+  expect(ids({ status: ['마감 임박'], sort: 'deadline' })).toEqual(['swu', 'dankook'])
+  expect(ids({ status: ['접수 중'] })).toEqual(['dankook', 'inu', 'jnue', 'swu'])
+  expect(ids({ status: ['접수 예정'] })).toEqual(['dnue', 'dnue-grad'])
+  const wide = widen(notices, { ...all, status: ['마감 임박'], region: ['대구'] }, now)!
+  expect([wide.filter.status, wide.filter.region]).toEqual([[], ['대구']])
   expect(wide.found.map((n) => n.id)).toEqual(['dnue', 'dnue-grad'])
 })
 
@@ -380,6 +381,8 @@ test('접수 시작은 정각에 반영되고, 접수 상태를 풀어도 분야
   expect(screen.queryByRole('article', { name: /전주교육대학교/ })).toBeNull()
   act(() => { vi.advanceTimersByTime(30_000) })
   expect(screen.getByRole('article', { name: /전주교육대학교/ })).toBeInTheDocument()
+  // 접수 상태도 여러 개 고를 수 있으므로 접수 중을 풀고 접수 예정만 고른다
+  fireEvent.click(screen.getByRole('button', { name: '접수 중' }))
   fireEvent.click(screen.getByRole('button', { name: '접수 예정' }))
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '인천대' } })
   fireEvent.click(screen.getByRole('button', { name: '전체에서 보기' }))
@@ -651,4 +654,85 @@ test('보고 있는 동안 마감되거나 재확인 안내가 떠도 카드의 
   act(() => { vi.advanceTimersByTime(30_000) })
   expect(link).toHaveTextContent('공고 원문 다시 확인')
   expect(link).toHaveFocus()
+})
+
+test('학위 문장과 공고 자격에서 확인되는 조건만 붙이고, 모르면 원문 확인으로 둔다', () => {
+  const of = (degree: string, ...requirements: string[]) => degreesOf({ requirements }, { degree })
+  expect(of('관련 전공 박사')).toEqual(['박사 필수'])
+  expect(of('교육학 또는 심리학 박사')).toEqual(['박사 필수'])
+  expect(of('박사+4년제 대학 강의경력 2년 이상 또는 동등 경력')).toEqual(['박사 필수'])
+  expect(of('동일 전공 박사 또는 석사+현직 교사 7년')).toEqual(['석사 가능', '실무 경력 인정'])
+  expect(of('석사 이상, 박사 우대')).toEqual(['석사 가능'])
+  expect(of('학사 이상')).toEqual(['석사 가능', '학사 가능'])
+  for (const text of ['공고문 확인', '교육학 박사 우대', '박사 또는 동등 자격']) expect(of(text)).toEqual(['원문 확인 필요'])
+  expect(of('공고문 확인', '석사학위 이상 소지자', '산업체 경력 3년 이상')).toEqual(['석사 가능', '실무 경력 인정'])
+  expect(of('공고문 확인', '외국 박사학위 소지자는 신고필증 제출', '산업체 경력은 인정하지 않음')).toEqual(['원문 확인 필요'])
+  expect(of('박사', '석사학위 이상 소지자')).toEqual(['박사 필수'])
+})
+
+test('같은 조건 안은 하나라도, 다른 조건끼리는 모두 맞아야 하고 건수와 정렬이 그 결과를 따른다', () => {
+  const now = at('2026-12-29T12:00:00')
+  const edit = (id: string, patch: object) => ({ ...notices.find((n) => n.id === id)!, ...patch })
+  const list = [edit('swu', { jobType: '겸임교원·강사', checkedAt: '2026-12-27' }), edit('inu', { checkedAt: '2026-12-29' }), edit('dnue', { jobType: '초빙교원', checkedAt: '2026-12-28' })]
+  const filter = { ...all, sort: 'deadline' as const }
+  const ids = (f: object) => search(list, { ...filter, ...f }, now).map((n) => n.id)
+  expect(ids({ region: ['서울', '대구'] })).toEqual(['swu', 'dnue'])
+  expect(ids({ region: ['서울', '대구'], jobType: ['강사'] })).toEqual(['swu'])
+  expect(ids({ status: ['마감 임박', '접수 예정'] })).toEqual(['swu', 'dnue'])
+  expect(ids({ sort: 'checked' })).toEqual(['inu', 'dnue', 'swu'])
+  const sizes = search(list, { ...filter, sort: 'courses' }, now).map((n) => n.courses.length)
+  expect(sizes).toEqual([...sizes].sort((a, b) => b - a))
+  // 이미 고른 지역은 다른 지역의 건수를 줄이지 않고, 다른 조건은 줄인다
+  const { region } = facetCounts(list, { ...filter, region: ['서울'], jobType: ['강사'] }, now)
+  expect([region['서울'], region['인천'], region['대구']]).toEqual([1, 1, 0])
+  const wide = widen(list, { ...filter, region: ['대구'], jobType: ['강사'] }, now)!
+  expect([wide.released, wide.found.map((n) => n.id)]).toEqual([['jobType'], ['dnue']])
+})
+
+test('결과 보기를 누르면 조건 묶음을 먼저 접고 나서 결과 건수로 초점을 옮긴다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '' })
+  render(<App />)
+  const toggle = screen.getByRole('button', { name: '필터' })
+  fireEvent.click(toggle)
+  const count = screen.getByText(/^공고 \d+건, /)
+  const expanded: (string | null)[] = []
+  count.addEventListener('focus', () => expanded.push(toggle.getAttribute('aria-expanded')))
+  fireEvent.click(screen.getByRole('button', { name: /^결과 \d+건 보기$/ }))
+  expect(count).toHaveFocus()
+  expect(expanded).toEqual(['false'])
+})
+
+test('예전 단일 값 주소에 조건을 더해 공유하고 칩으로 하나씩 지우며, 좁은 화면의 묶음은 접혀 있다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), interest: '' })
+  const first = visit('?region=대구')
+  const names = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))
+  const toggle = screen.getByRole('button', { name: '필터 1' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const before = names().length
+  const seoul = screen.getByRole('button', { name: '서울' })
+  expect(seoul).toHaveAttribute('aria-description', '1건')
+  fireEvent.click(seoul)
+  expect(names()).toHaveLength(before + 1)
+  fireEvent.click(screen.getByRole('button', { name: '박사 필수' }))
+  fireEvent.change(screen.getByRole('combobox', { name: '정렬' }), { target: { value: 'courses' } })
+  expect(screen.queryByRole('option', { name: '추천순' })).toBeNull()
+  const [shared, result] = [location.search, names()]
+  const q = new URLSearchParams(shared)
+  expect([q.getAll('region'), q.getAll('degree'), q.get('sort')]).toEqual([['대구', '서울'], ['박사 필수'], 'courses'])
+  first.unmount()
+
+  visit(shared)
+  expect(names()).toEqual(result)
+  const picked = () => screen.queryByRole('list', { name: '고른 조건' })
+  expect(within(picked()!).getAllByRole('button')).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: '지역 대구 지우기' }))
+  expect(new URLSearchParams(location.search).getAll('region')).toEqual(['서울'])
+  expect(screen.getByText(/^공고 \d+건, /)).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }))
+  expect(picked()).toBeNull()
+  expect(names()).toHaveLength(notices.length)
 })

@@ -1,5 +1,8 @@
 import { matches } from '@/match'
-import { excluded, notices, widen, type Filter } from '@/notices'
+import { excluded, FACETS, notices, widen, type Filter } from '@/notices'
+
+/** "지역과", "접수 상태와" 처럼 받침에 맞춰 붙인다 */
+const withParticle = (s: string) => `${s}${(s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '과' : '와'}`
 
 interface Props { filter: Filter; now: Date; onWiden: (f: Filter) => void }
 
@@ -12,7 +15,7 @@ export function NoResult({ filter, now, onWiden }: Props) {
       {wide ? (
         <>
           <div>
-            <p className="font-semibold">{filter.status && !wide.filter.status && '접수 상태와 관계없이 '}전체 공고에서 {wide.found.length}건 찾았어요</p>
+            <p className="font-semibold">{wide.released.length > 0 && `${withParticle(wide.released.map((k) => FACETS[k]).join(', '))} 관계없이 `}전체 공고에서 {wide.found.length}건 찾았어요</p>
             <p className="mt-1 text-sm text-ink-soft">{[...new Set(wide.found.map((n) => n.univ))].join(', ')}</p>
           </div>
           <button type="button" onClick={() => onWiden(wide.filter)} className="min-h-11 rounded-lg bg-primary px-5 font-semibold text-white">전체에서 보기</button>

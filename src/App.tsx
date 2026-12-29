@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
-import { defaultSort, useAddress, type Address, type Tab } from './address'
-import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
+import { sortFor, useAddress, type Address, type Tab } from './address'
+import { Filters, HideToggles, PickedChips, SortSelect, StatusChips } from './components/Filters'
 import { InterestPrompt, InterestSelect } from './components/InterestPicker'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
@@ -13,7 +13,7 @@ import { Schedule } from './components/Schedule'
 import { SharedDocs } from './components/SharedDocs'
 import hero from './assets/hero.webp'
 import { showsFit } from './fit'
-import { byDeadline, checkedAt, excluded, notices, search, semester, SOON, statusOf } from './notices'
+import { byDeadline, checkedAt, excluded, facetCounts, NO_FILTER, notices, search, semester, SOON, statusOf, type FilterState } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Interest, Notice, View } from './types'
@@ -23,7 +23,6 @@ const TABS = [
   { id: 'schedule', label: '일정', Icon: CalendarDays },
   { id: 'saved', label: '저장', Icon: Bookmark },
 ] as const
-const NO_FILTER: FilterState = { query: '', field: '', region: '', status: '' }
 
 function useNow() {
   const [now, setNow] = useState(() => new Date())
@@ -69,8 +68,8 @@ function Fold({ title, className, children }: { title: string; className: string
 export default function App() {
   const now = useNow()
   const { address, change, changeInterest } = useAddress()
-  const { tab, query, field, region, status, sort, view, hidden, notice } = address
-  const filter: FilterState = { query, field, region, status }
+  const { tab, query, area, region, jobType, degree, field, status, sort, view, hidden, notice } = address
+  const filter: FilterState = { query, area, region, jobType, degree, field, status }
   const store = useStore()
   const { saved, interest } = store
   const fit = showsFit(interest)
@@ -80,13 +79,14 @@ export default function App() {
   const { since, submitted } = listed
   const conditions = { ...filter, view, hidden, sort, interest, submitted }
   const list = search(notices, conditions, now, since)
+  const counts = facetCounts(notices, conditions, now, since)
   const shown = list.filter((n) => statusOf(n, since) !== 'closed')
   const closed = list.filter((n) => statusOf(n, since) === 'closed')
   const active = shown.filter((n) => statusOf(n, now) !== 'closed')
   const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now, since)
   useEffect(() => { if (notice) focusCard(notice) }, [notice])
   const noInterest = interest && !notices.some((n) => statusOf(n, now) !== 'closed' && n.courses.some((c) => c.area === interest))
-  const changeView = (v: View) => change({ view: v, field: '', sort: defaultSort(v) })
+  const changeView = (v: View) => change({ view: v, area: [], field: [], sort: sortFor(v, sort) })
   const go = (t: Tab) => { change({ tab: t }); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     change(NO_FILTER)
@@ -128,24 +128,25 @@ export default function App() {
         {tab === 'list' && (
           <>
             {interest === null && <InterestPrompt onChange={answer} />}
-            <Overview now={now} view={view} hidden={hidden} onView={changeView} onSoon={() => change({ ...NO_FILTER, status: SOON })} onPick={pick} />
-            <Filters value={filter} view={view} onChange={change} onView={changeView} />
+            <Overview now={now} view={view} hidden={hidden} onView={changeView} onSoon={() => change({ ...NO_FILTER, status: [SOON] })} onPick={pick} />
+            <Filters value={filter} view={view} counts={counts} found={active.length} onChange={change} onView={changeView} onDone={() => count.current?.focus()} />
             <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
-              <StatusChips value={filter.status} onChange={(v) => change({ status: v })} />
+              <StatusChips value={status} counts={counts.status} onChange={(v) => change({ status: v })} />
               <p ref={count} tabIndex={-1} role="status">공고 {active.length}건, 과목 {active.flatMap((n) => n.courses).length}개</p>
               {interest !== null && <InterestSelect value={interest} onChange={changeInterest} />}
-              {fit && view === 'all' && !filter.field && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
+              {fit && view === 'all' && field.length === 0 && <HideToggles hidden={hidden} onChange={(v) => change({ hidden: v })} />}
               <div className="ml-auto flex items-center gap-1">
-                {Object.values(filter).some(Boolean) && (
+                {Object.values(filter).some((v) => v.length > 0) && (
                   <button type="button" onClick={() => relax(NO_FILTER)} className="min-h-11 rounded-lg px-2 font-semibold whitespace-nowrap text-ink hover:bg-primary-soft lg:min-h-9">필터 초기화</button>
                 )}
-                {fit ? <SortSelect value={sort} onChange={(v) => change({ sort: v })} /> : <span>마감 빠른순</span>}
+                <SortSelect value={sort} onChange={(v) => change({ sort: v })} />
               </div>
             </div>
+            <PickedChips value={filter} onRemove={relax} />
             {noInterest && active.length > 0 && <p className="mb-2 text-sm text-ink-soft">지금은 {interest} 계열 공고가 없어 다른 계열 공고를 보여 드립니다.</p>}
             <div>
               {list.length > 0 ? <Cards list={shown} now={now} empty="조건에 맞는 공고가 모두 마감되었습니다." /> : (
-                <NoResult filter={conditions} now={now} onWiden={({ query, field, region, status, view, hidden }) => relax({ query, field, region, status, view, hidden })} />
+                <NoResult filter={conditions} now={now} onWiden={({ area, region, jobType, degree, field, status, view, hidden }) => relax({ area, region, jobType, degree, field, status, view, hidden })} />
               )}
             </div>
             {closed.length > 0 && <Fold title={`마감된 공고 ${closed.length}건`} className="mt-6"><Cards list={closed} now={now} /></Fold>}

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { showsFit } from '@/fit'
-import { coursesIn, formatKst, interestFirst, inView, notices, search, SOON, statusOf } from '@/notices'
+import { coursesIn, formatKst, interestFirst, inView, NO_FILTER, notices, search, SOON, statusOf } from '@/notices'
 import { submittedIds } from '@/progress'
 import { useStore } from '@/store'
 import type { Notice, View } from '@/types'
@@ -16,7 +16,7 @@ export function Overview({ now, view, hidden, onView, onSoon, onPick }: Props) {
   const store = useStore()
   const { interest } = store
   const submitted = submittedIds(store)
-  const soon = search(notices, { query: '', field: '', region: '', status: SOON, view, hidden, sort: 'deadline', submitted }, now)
+  const soon = search(notices, { ...NO_FILTER, status: [SOON], view, hidden, sort: 'deadline', submitted }, now)
   const urgent = notices
     .filter((n) => statusOf(n, now) === 'open' && !submitted.includes(n.id) && n.courses.some((c) => inView(c, view)))
     .sort((a, b) => interestFirst(a, b, interest) || Date.parse(a.end) - Date.parse(b.end)).slice(0, 2)
