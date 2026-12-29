@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { DEFAULT_ICS } from './ics'
+import { mergeRecords, recordsOf, type ImportMode, type Records } from './transfer'
 import type { IcsOptions, Interest, Progress, View } from './types'
 
 interface State {
@@ -9,12 +10,14 @@ interface State {
   /** 공고 id 마다 적은 메모 */
   memos: Partial<Record<string, string>>
   ics: IcsOptions
-  toggleSaved: (id: string) => void; toggleDone: (key: string) => void
+  toggleSaved: (id: string) => void; addSaved: (ids: string[]) => void; toggleDone: (key: string) => void
   setDone: (keys: string[], on: boolean) => void
   setView: (view: View) => void; setHidden: (hidden: string[]) => void
   setInterest: (interest: Interest) => void
   setProgress: (id: string, progress?: Progress) => void; toggleStep: (id: string, key: string) => void
   setMemo: (id: string, memo: string) => void; setIcs: (ics: Partial<IcsOptions>) => void
+  /** 파일에서 읽은 지원 기록을 지금 기록에 합치거나 통째로 바꾼다 */
+  importRecords: (records: Records, mode: ImportMode) => void
 }
 const STORAGE_KEY = 'lecturer-guide'
 const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
@@ -25,6 +28,7 @@ export const useStore = create<State>()(
     (set) => ({
       saved: [], done: [], view: 'all', hidden: [], interest: null, progress: {}, steps: [], memos: {}, ics: DEFAULT_ICS,
       toggleSaved: (id) => set((s) => ({ saved: flip(s.saved, id) })),
+      addSaved: (ids) => set((s) => ({ saved: ids.reduce(add, s.saved) })),
       toggleDone: (key) => set((s) => ({ done: flip(s.done, key) })),
       setDone: (keys, on) => set((s) => ({ done: on ? keys.reduce(add, s.done) : s.done.filter((k) => !keys.includes(k)) })),
       setView: (view) => set({ view }),
@@ -40,6 +44,7 @@ export const useStore = create<State>()(
       }),
       setMemo: (id, memo) => set((s) => ({ memos: { ...s.memos, [id]: memo || undefined } })),
       setIcs: (ics) => set((s) => ({ ics: { ...s.ics, ...ics } })),
+      importRecords: (records, mode) => set((s) => (mode === 'merge' ? mergeRecords(recordsOf(s), records) : recordsOf(records))),
     }),
     { name: STORAGE_KEY },
   ),

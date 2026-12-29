@@ -13,6 +13,8 @@ import { Overview } from './components/Overview'
 import { PrepBoard } from './components/PrepBoard'
 import { Schedule } from './components/Schedule'
 import { SharedDocs } from './components/SharedDocs'
+import { SharedPreview } from './components/SharedPreview'
+import { TransferPanel } from './components/TransferPanel'
 import hero from './assets/hero.webp'
 import { showsFit } from './fit'
 import { byDeadline, checkedAt, excluded, facetCounts, NO_FILTER, notices, search, semester, SOON, statusOf, type FilterState } from './notices'
@@ -75,7 +77,7 @@ function Fold({ title, className, children }: { title: string; className: string
 export default function App() {
   const now = useNow()
   const { address, change, changeInterest } = useAddress()
-  const { tab, query, area, region, jobType, degree, field, status, sort, view, hidden, notice, compare, board } = address
+  const { tab, query, area, region, jobType, degree, field, status, sort, view, hidden, notice, compare, board, shared } = address
   const filter: FilterState = { query, area, region, jobType, degree, field, status }
   const store = useStore()
   const { saved, interest } = store
@@ -94,7 +96,17 @@ export default function App() {
   useEffect(() => { if (notice) focusCard(notice) }, [notice])
   const noInterest = interest && !notices.some((n) => statusOf(n, now) !== 'closed' && n.courses.some((c) => c.area === interest))
   const changeView = (v: View) => change({ view: v, area: [], field: [], sort: sortFor(v, sort) })
-  const go = (t: Tab) => { change({ tab: t }); window.scrollTo(0, 0) }
+  // 저장 목록 링크로 열면 탭 대신 받은 목록을 보인다. 탭을 누르면 받은 목록을 떠난다
+  const previewing = shared.length > 0
+  const sharedList = byDeadline(notices.filter((n) => shared.includes(n.id)), now, since)
+  const sharedTitle = useRef<HTMLHeadingElement>(null)
+  const go = (t: Tab) => { change({ tab: t, shared: [] }); window.scrollTo(0, 0) }
+  // 받은 목록의 버튼은 떠나면 사라지므로 초점을 옮겨 간 탭 버튼으로 옮긴다
+  const tabs = useRef<HTMLElement>(null)
+  const leaveShared = (t: Tab) => {
+    flushSync(() => go(t))
+    tabs.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true })
+  }
   const pick = (n: Notice) => {
     change(NO_FILTER)
     requestAnimationFrame(() => focusCard(n.id))
@@ -120,7 +132,11 @@ export default function App() {
     else if (compare.length < MAX_COMPARE) setCompare([...compare, n.id])
     else setRefused((r) => ({ univ: n.univ, times: (r?.times ?? 0) + 1 }))
   }
-  const focusList = () => (tab === 'saved' ? savedCards : count).current?.focus({ preventScroll: true })
+  const focusList = () => {
+    const tabList = tab === 'saved' ? savedCards : count
+    const target = previewing ? sharedTitle : tabList
+    target.current?.focus({ preventScroll: true })
+  }
   const clearCompare = () => { flushSync(() => setCompare([])); focusList() }
   const openBoard = () => { setRefused(undefined); change({ board: true }) }
   // 창을 닫으면 비교하기 버튼으로, 남은 공고가 적어 버튼이 없으면 목록으로 초점을 돌려준다
@@ -146,18 +162,23 @@ export default function App() {
           <h1 className="text-xl font-extrabold md:text-3xl">강사 노트</h1>
           <p className="text-sm text-ink-soft md:mt-1 md:text-base">모든 전공을 위한 {semester} 대학 강사 공고</p>
         </div>
-        <nav aria-label="메뉴" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
+        <nav ref={tabs} aria-label="메뉴"className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:relative md:gap-1 md:self-start md:rounded-xl md:border md:p-1 md:mt-4">
           {TABS.map(({ id, label, Icon }) => (
-            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}
+            <button key={id} type="button" aria-current={!previewing && tab === id ? 'page' : undefined} onClick={() => go(id)}
               className={clsx('flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm whitespace-nowrap md:min-h-11 md:flex-row md:gap-2 md:rounded-lg md:px-4 md:text-base',
-                tab === id ? 'font-bold text-primary md:bg-primary-soft' : 'text-ink-soft hover:text-ink')}>
+                !previewing && tab === id ? 'font-bold text-primary md:bg-primary-soft' : 'text-ink-soft hover:text-ink')}>
               <Icon size={20} aria-hidden />{label}{id === 'saved' && saved.length > 0 && ` ${saved.length}`}
             </button>
           ))}
         </nav>
       </header>
       <main>
-        {tab === 'list' && (
+        {previewing && (
+          <SharedPreview list={sharedList} missing={shared.length - sharedList.length} titleRef={sharedTitle} onLeave={leaveShared}>
+            {sharedList.length > 0 && <Cards {...cards} list={sharedList} />}
+          </SharedPreview>
+        )}
+        {!previewing && tab === 'list' && (
           <>
             {interest === null && <InterestPrompt onChange={answer} />}
             <Overview now={now} view={view} hidden={hidden} onView={changeView} onSoon={() => change({ ...NO_FILTER, status: [SOON] })} onPick={pick} />
@@ -187,9 +208,10 @@ export default function App() {
             </Fold>
           </>
         )}
-        {tab === 'schedule' && <Schedule now={now} />}
-        {tab === 'saved' && (
+        {!previewing && tab === 'schedule' && <Schedule now={now} />}
+        {!previewing && tab === 'saved' && (
           <>
+            <TransferPanel list={savedList} />
             {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={(n) => focusCard(n.id)} />}
             <SharedDocs list={savedList} now={now} />
             <div ref={savedCards} tabIndex={-1}>
