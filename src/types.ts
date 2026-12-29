@@ -31,6 +31,9 @@ export interface Notice {
   pay?: string; benefits?: string[]; term?: string
   process?: ProcessStep[]
 }
-export type Progress = 'preparing' | 'submitted'
+/** waiting 은 제출을 마치고 결과를 기다리는 것이라, 제출을 마쳤는지 볼 때는 submitted 와 함께 센다 */
+export type Progress = 'preparing' | 'submitted' | 'waiting'
+/** 캘린더 파일에 고르는 내용. process 는 날짜가 적힌 전형 일정, alarm 은 마감 하루 전 알림 */
+export interface IcsOptions { process: boolean; alarm: boolean }
 export type Status = 'open' | 'upcoming' | 'closed'
 export type View = 'fit' | 'all'

@@ -9,7 +9,7 @@ export function ProgressBadge({ notice }: { notice: Notice }) {
   if (!current) return null
   const count = stepsDone(notice, store)
   return (
-    <span className={clsx('tag border', current === 'submitted' ? 'border-ink text-ink' : 'border-line text-ink-soft')}>
+    <span className={clsx('tag border', current === 'preparing' ? 'border-line text-ink-soft' : 'border-ink text-ink')}>
       {current === 'preparing' && count > 0 ? `접수 ${count}/${notice.steps!.length}단계` : PROGRESS[current]}
     </span>
   )

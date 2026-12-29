@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { eventsOf, isPast, notices } from '@/notices'
 import { useStore } from '@/store'
 import { Events } from './Events'
-import { SavedIcsButton } from './IcsButton'
+import { IcsOptionChecks, SavedIcsButton } from './IcsButton'
 import { MonthCalendar } from './MonthCalendar'
 
 const MODES = [{ id: 'list', label: '목록' }, { id: 'month', label: '달력' }] as const
@@ -26,6 +26,7 @@ export function Schedule({ now }: { now: Date }) {
             </button>
           ))}
         </div>
+        <IcsOptionChecks />
         <SavedIcsButton list={notices.filter((n) => saved.includes(n.id))} now={now} />
       </div>
       {mode === 'month' ? <MonthCalendar events={events} now={now} /> : (
