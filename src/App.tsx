@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Bookmark, CalendarDays, ChevronDown, List } from 'lucide-react'
 import { Filters, HideToggles, SortSelect, StatusChips, type FilterState } from './components/Filters'
-import { SavedIcsButton } from './components/IcsButton'
 import { NoResult } from './components/NoResult'
 import { NoticeCard } from './components/NoticeCard'
 import { Overview } from './components/Overview'
+import { PrepBoard } from './components/PrepBoard'
 import { Schedule } from './components/Schedule'
+import { SharedDocs } from './components/SharedDocs'
 import hero from './assets/hero.webp'
-import { checkedAt, excluded, notices, search, semester, SOON, statusOf, type Filter, type Sort } from './notices'
+import { byDeadline, checkedAt, excluded, notices, search, semester, SOON, statusOf, type Filter, type Sort } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Notice, View } from './types'
@@ -62,13 +63,18 @@ export default function App() {
   const list = search(notices, conditions, now)
   const active = list.filter((n) => statusOf(n, now) !== 'closed')
   const closed = list.filter((n) => statusOf(n, now) === 'closed')
-  const savedList = notices.filter((n) => saved.includes(n.id))
+  const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now)
   const changeView = (v: View) => { setView(v); setFilter((f) => ({ ...f, field: '' })) }
   const showWide = ({ query, field, region, status, view, hidden }: Filter) => { setView(view); setHidden(hidden); setFilter({ query, field, region, status }) }
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const pick = (n: Notice) => {
     setFilter(NO_FILTER)
     requestAnimationFrame(() => document.getElementById(`notice-${n.id}`)?.scrollIntoView({ block: 'start' }))
+  }
+  const focusCard = (n: Notice) => {
+    const card = document.getElementById(`notice-${n.id}`)
+    card?.scrollIntoView({ block: 'start' })
+    card?.focus({ preventScroll: true })
   }
 
   return (
@@ -117,7 +123,8 @@ export default function App() {
         {tab === 'schedule' && <Schedule now={now} />}
         {tab === 'saved' && (
           <>
-            {savedList.length > 0 && <div className="mb-3 flex"><SavedIcsButton list={savedList} /></div>}
+            {savedList.length > 0 && <PrepBoard list={savedList} now={now} onPick={focusCard} />}
+            <SharedDocs list={savedList} now={now} />
             <Cards openChecklist list={savedList} now={now} empty="저장한 공고가 없습니다." />
           </>
         )}

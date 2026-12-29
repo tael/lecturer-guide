@@ -32,6 +32,17 @@ export function badge(n: Notice, now: Date): string {
   return left === 0 ? '오늘 마감' : `마감 D-${left}`
 }
 
+/** 접수 중이면 마감까지, 접수 전이면 접수 시작까지 남은 시간. 마감됐으면 빈 문자열이다 */
+export function timeLeft(n: Notice, now: Date): string {
+  const s = statusOf(n, now)
+  if (s === 'closed') return ''
+  const total = Math.floor((Date.parse(s === 'open' ? n.end : n.start) - now.getTime()) / 60_000)
+  const [d, h, m] = [Math.floor(total / 1440), Math.floor(total / 60) % 24, total % 60]
+  const parts = d > 0 ? [d && `${d}일`, h && `${h}시간`] : [h && `${h}시간`, m && `${m}분`]
+  const text = parts.filter(Boolean).join(' ') || '1분 미만'
+  return s === 'open' ? `${text} 남음` : `접수 시작까지 ${text}`
+}
+
 export const formatKst = (iso: string) =>
   new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -74,6 +85,11 @@ export interface Filter { query: string; field: string; region: string; status: 
 /** 추천 과목이 없는 공고끼리 빼면 NaN 이 되지만 정렬에서 0 과 같게 다뤄진다 */
 const best = (n: Notice) => Math.min(...n.courses.map(rankOf))
 
+const closedLast = (a: Notice, b: Notice, now: Date) => Number(statusOf(a, now) === 'closed') - Number(statusOf(b, now) === 'closed')
+const byEnd = (a: Notice, b: Notice) => Date.parse(a.end) - Date.parse(b.end)
+/** 마감 빠른 순. 마감된 공고는 뒤로 돌린다 */
+export const byDeadline = (list: Notice[], now: Date) => [...list].sort((a, b) => closedLast(a, b, now) || byEnd(a, b))
+
 /**
  * 조건에 맞는 과목만 남긴 공고를 고른 순서로, 마감된 공고는 뒤로 돌려준다.
  * 추천순은 적합도가 높은 공고부터, 적합도가 같으면 마감 빠른 순이다. 공고 안의 과목은 늘 적합도순이다.
@@ -93,9 +109,7 @@ export function search(list: Notice[], f: Filter, now: Date): Notice[] {
         .sort((a, b) => rankOf(a) - rankOf(b)),
     }))
     .filter((n) => n.courses.length > 0)
-    .sort((a, b) =>
-      Number(statusOf(a, now) === 'closed') - Number(statusOf(b, now) === 'closed') ||
-      (f.sort === 'fit' ? best(a) - best(b) : 0) || Date.parse(a.end) - Date.parse(b.end))
+    .sort((a, b) => closedLast(a, b, now) || (f.sort === 'fit' ? best(a) - best(b) : 0) || byEnd(a, b))
 }
 
 /** 결과가 0건일 때 전체 보기에서 조건을 하나씩 풀어 처음으로 결과가 나오는 조건과 공고. 지역은 접수 상태보다 나중에 풀고, 분야 가리기는 가린 채로 결과가 없을 때만 푼다 */

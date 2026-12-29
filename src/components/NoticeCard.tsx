@@ -3,6 +3,7 @@ import { Bookmark, ChevronDown, ClipboardList, ExternalLink, TriangleAlert } fro
 import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
 import { checkedAgo, formatKst, needsRecheck, notices, statusOf } from '@/notices'
+import { docKey, requiredDocs } from '@/prep'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
 import { CourseItem } from './CourseItem'
@@ -15,11 +16,9 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
   const { done, toggleDone } = useStore()
   const conditional = notice.conditionalDocs ?? []
   const waivers = notice.waivers ?? []
-  const waived = waivers.filter((w) => done.includes(`${notice.id}:${w.label}`)).map((w) => w.doc)
-  const required = notice.docs.filter((d) => !conditional.some((c) => c.doc === d) && !waived.includes(d))
-  const count = required.filter((d) => done.includes(`${notice.id}:${d}`)).length
+  const { required, left } = requiredDocs(notice, done)
   const check = (doc: string, note?: string, strike = true) => {
-    const key = `${notice.id}:${doc}`
+    const key = docKey(notice, doc)
     const on = done.includes(key)
     return (
       <label key={doc} className="flex min-h-11 items-center gap-3">
@@ -36,7 +35,7 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
       <summary className="flex min-h-11 items-center gap-2 text-sm font-semibold">
         <ClipboardList size={16} aria-hidden className="text-ink-soft" />
         지원 자격과 준비 서류
-        {required.length > 0 && <span className="tag border border-line bg-white text-ink-soft">서류 {count}/{required.length}</span>}
+        {required.length > 0 && <span className="tag border border-line bg-white text-ink-soft">서류 {required.length - left.length}/{required.length}</span>}
         <ChevronDown size={18} aria-hidden className="ml-auto text-ink-soft transition-transform group-open/check:rotate-180" />
       </summary>
       <div className="grid gap-5 border-t border-line py-3 text-sm lg:grid-cols-2">
@@ -104,7 +103,7 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
   const source = <a key="source" href={notice.sourceUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? quiet : strong)}>공고 원문 <ExternalLink size={15} aria-hidden /></a>
   // 주의사항과 원문 재확인 안내는 어느 폭에서든 접수 버튼 바로 위에 둔다. CSS 로 순서를 바꾸지 않아 화면과 키보드·화면 낭독기의 순서가 같다
   return (
-    <article id={`notice-${notice.id}`} aria-label={`${notice.univ} ${notice.unit}`} className="surface scroll-mt-4 md:grid md:grid-cols-[17rem_1fr]">
+    <article id={`notice-${notice.id}`} tabIndex={-1} aria-label={`${notice.univ} ${notice.unit}`} className="surface scroll-mt-4 md:grid md:grid-cols-[17rem_1fr]">
       <div className="p-4 md:sticky md:top-0 md:self-start md:p-5">
         <div>
           <div className="-my-2.5 flex items-center justify-between gap-3">
