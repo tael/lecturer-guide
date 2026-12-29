@@ -8,8 +8,8 @@ export type Tab = 'list' | 'schedule' | 'saved'
 /** 나란히 비교할 수 있는 공고 수 */
 export const MIN_COMPARE = 2
 export const MAX_COMPARE = 4
-/** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id, compare 는 비교하려고 고른 순서대로의 공고 id, board 는 비교 창이 열려 있는지 */
-export interface Address extends FilterState { tab: Tab; sort: Sort; view: View; hidden: string[]; notice: string; compare: string[]; board: boolean }
+/** 주소 쿼리에 담는 화면 상태. notice 는 링크로 바로 연 공고의 id, compare 는 비교하려고 고른 순서대로의 공고 id, board 는 비교 창이 열려 있는지, shared 는 링크로 받은 저장 목록의 공고 id */
+export interface Address extends FilterState { tab: Tab; sort: Sort; view: View; hidden: string[]; notice: string; compare: string[]; board: boolean; shared: string[] }
 type Prefs = Pick<Address, 'view' | 'hidden'>
 
 const known = <T extends string>(value: string | null, options: readonly T[]) => options.find((o) => o === value)
@@ -26,17 +26,21 @@ const forInterest = (a: Address, interest: Interest): Address =>
 /**
  * 주소 쿼리를 화면 상태로 읽는다. 모르는 값은 없는 것으로 본다.
  * 보기 방식이 주소에 없을 때만 브라우저에 저장된 보기와 분야 가리기(prefs)를 쓴다.
- * 공고 링크는 받는 사람의 설정에 가려지지 않게 전체 보기로 연다
+ * 공고 링크와 저장 목록 링크는 받는 사람의 설정에 가려지지 않게 전체 보기로 연다.
+ * 저장 목록 링크는 빠진 공고가 있음을 알릴 수 있게 지금 목록에 없는 id 도 그대로 둔다
  */
 function readAddress(search: string, prefs: Prefs): Address {
   const q = new URLSearchParams(search)
-  const base: Address = { ...NO_FILTER, tab: 'list', sort: 'deadline', view: 'all', hidden: [], notice: '', compare: [], board: false }
+  const base: Address = { ...NO_FILTER, tab: 'list', sort: 'deadline', view: 'all', hidden: [], notice: '', compare: [], board: false, shared: [] }
   const notice = known(q.get('notice'), notices.map((n) => n.id))
   if (notice) return { ...base, notice }
+  const compare = [...new Set(q.getAll('compare'))].filter((id) => notices.some((n) => n.id === id)).slice(0, MAX_COMPARE)
+  const board = compare.length > 0 && q.get('board') === 'open'
+  const shared = [...new Set(q.getAll('share'))].filter(Boolean)
+  if (shared.length > 0) return { ...base, shared, compare, board }
   const linkedView = known(q.get('view'), ['fit', 'all'] as const)
   const linkedHidden = HIDEABLE.filter((h) => q.getAll('hide').includes(h))
   const view = linkedView ?? prefs.view
-  const compare = [...new Set(q.getAll('compare'))].filter((id) => notices.some((n) => n.id === id)).slice(0, MAX_COMPARE)
   return {
     ...base,
     view,
@@ -47,23 +51,28 @@ function readAddress(search: string, prefs: Prefs): Address {
     ...(Object.fromEntries(FACET_KEYS.map((k) => [k, optionsOf(k, view).filter((o) => q.getAll(k).includes(o))])) as Facets),
     sort: known(q.get('sort'), Object.keys(SORTS) as Sort[]) ?? defaultSort(view),
     compare,
-    board: compare.length > 0 && q.get('board') === 'open',
+    board,
   }
 }
 
-/** 화면 상태를 주소 쿼리로 적는다. 보기 방식은 받는 사람의 저장 값과 섞이지 않게 기본값이어도 적는다 */
+/** 화면 상태를 주소 쿼리로 적는다. 받은 저장 목록을 보는 동안에는 탭과 조건이 쓰이지 않아 적지 않는다 */
 function writeAddress(a: Address): string {
   if (a.notice) return `?${new URLSearchParams({ notice: a.notice })}`
-  const q = new URLSearchParams()
+  const q = new URLSearchParams(a.shared.map((id) => ['share', id]))
+  if (a.shared.length === 0) writeConditions(q, a)
+  for (const id of a.compare) q.append('compare', id)
+  if (a.board) q.set('board', 'open')
+  return `?${q}`
+}
+
+/** 탭, 보기, 조건을 적는다. 보기 방식은 받는 사람의 저장 값과 섞이지 않게 기본값이어도 적는다 */
+function writeConditions(q: URLSearchParams, a: Address) {
   if (a.tab !== 'list') q.set('tab', a.tab)
   q.set('view', a.view)
   for (const h of a.hidden) q.append('hide', h)
   if (a.query) q.set('q', a.query)
   for (const k of FACET_KEYS) for (const v of a[k]) q.append(k, v)
   if (a.sort !== defaultSort(a.view)) q.set('sort', a.sort)
-  for (const id of a.compare) q.append('compare', id)
-  if (a.board) q.set('board', 'open')
-  return `?${q}`
 }
 
 /** 공고 하나로 바로 가는 전체 주소 */
@@ -72,6 +81,9 @@ export const noticeUrl = (id: string) => `${location.origin}${location.pathname}
 /** 고른 공고의 비교 창을 바로 여는 전체 주소. 보던 조건은 담지 않는다 */
 export const compareUrl = (ids: string[]) =>
   `${location.origin}${location.pathname}?${new URLSearchParams([...ids.map((id) => ['compare', id]), ['board', 'open']])}`
+
+/** 저장한 공고 목록을 미리 보는 전체 주소. 공고 id 만 담고 메모, 지원 상태, 서류 체크는 담지 않는다 */
+export const sharedUrl = (ids: string[]) => `${location.origin}${location.pathname}?${new URLSearchParams(ids.map((id) => ['share', id]))}`
 
 const readCurrent = () => {
   const { view, hidden, interest } = useStore.getState()

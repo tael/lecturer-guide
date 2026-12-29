@@ -3,8 +3,8 @@ import { Check, Link2 } from 'lucide-react'
 import { noticeUrl } from '@/address'
 import type { Notice } from '@/types'
 
-/** 주소를 복사하는 버튼. 복사가 막힌 브라우저에서는 주소를 띄워 직접 복사하게 한다. label 은 버튼 이름, done 은 복사한 뒤 읽히는 문장 */
-export function CopyLink({ url, label, title = label, done }: { url: string; label: string; title?: string; done: string }) {
+/** 주소를 복사하는 버튼. 복사가 막힌 브라우저에서는 주소를 띄워 직접 복사하게 한다. label 은 버튼 이름, text 는 버튼에 보이는 글자, done 은 복사한 뒤 읽히는 문장 */
+export function CopyLink({ url, label, title = label, text = '링크', done }: { url: string; label: string; title?: string; text?: string; done: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -24,7 +24,7 @@ export function CopyLink({ url, label, title = label, done }: { url: string; lab
     <>
       <button type="button" aria-label={label} title={title} onClick={copy}
         className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-ink-soft hover:bg-canvas hover:text-ink">
-        <Icon size={18} aria-hidden />{copied ? '복사됨' : '링크'}
+        <Icon size={18} aria-hidden />{copied ? '복사됨' : text}
       </button>
       <span role="status" className="sr-only">{copied && done}</span>
     </>
