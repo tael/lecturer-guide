@@ -447,7 +447,7 @@ test('이 달 일정 모두 보기를 누르면 초점이 일정 제목으로 �
   expect(screen.getByText(/^12월 일정/)).toHaveFocus()
 })
 
-test('저장 탭 현황판은 마감 빠른 순으로 남은 서류, 상태, 시간을 보이고 누르면 카드로 간다', () => {
+test('저장 탭 현황판은 급한 순으로 남은 서류, 상태, 시간을 보이고 누르면 카드로 간다', () => {
   localStorage.clear()
   useStore.setState({ ...useStore.getInitialState(), saved: ['dnue', 'jnue', 'inu', 'dankook', 'swu'], progress: { swu: 'submitted' }, done: ['dankook:강의계획서(대학 양식)'] })
   const scroll = vi.fn()
@@ -456,16 +456,18 @@ test('저장 탭 현황판은 마감 빠른 순으로 남은 서류, 상태, 시
   fireEvent.click(screen.getByRole('button', { name: /저장 5/ }))
   const rows = within(screen.getByRole('region', { name: '지원 준비 현황' })).getAllByRole('listitem')
   const expected = [
-    [/서울여자대학교/, /제출 완료/, /1일 23시간 남음/],
-    [/단국대학교/, /시작 전/, /남은 서류 2개/, /2일 남음/],
+    [/단국대학교/, /남은 서류 2개/, /2일 남음/],
     [/인천대학교/, /남은 서류 5개/, /6일 4시간 남음/],
-    [/전주교육대학교/, /서류는 공고 원문 확인/],
     [/대구교육대학교/, /남은 서류 4개/, /접수 시작까지 5일 22시간/],
+    [/전주교육대학교/, /서류는 공고 원문 확인/],
+    [/서울여자대학교/, /1일 23시간 남음/],
   ]
+  const stages = rows.map((r) => within(r).getByRole<HTMLSelectElement>('combobox').selectedOptions[0].text)
+  expect(stages).toEqual(['준비 전', '준비 전', '준비 전', '준비 전', '제출 완료'])
   expect(rows).toHaveLength(expected.length)
   expected.forEach((texts, i) => texts.forEach((t) => expect(rows[i]).toHaveTextContent(t)))
-  expect(rows[0]).not.toHaveTextContent('남은 서류')
-  fireEvent.click(within(rows[2]).getByRole('button'))
+  expect(rows[4]).not.toHaveTextContent('남은 서류')
+  fireEvent.click(within(rows[1]).getByRole('button'))
   const card = screen.getByRole('article', { name: /인천대학교/ })
   expect(card).toHaveFocus()
   expect(scroll.mock.contexts).toEqual([card])
@@ -615,7 +617,9 @@ test('마감되거나 제출한 공고에는 할 일을 권하지 않고, 다른
   useStore.setState({ ...useStore.getInitialState(), saved: ['dankook', 'inu'], progress: { inu: 'submitted' } })
   visit('?tab=saved')
   expect(screen.getByRole('button', { name: '저장한 마감 1건 캘린더 파일' })).toBeInTheDocument()
-  expect(screen.queryByText('시작 전')).toBeNull()
+  for (const row of within(screen.getByRole('region', { name: '지원 준비 현황' })).getAllByRole('listitem')) {
+    expect(row).not.toHaveTextContent(/남은 서류|필수 서류 준비됨|원문 확인/)
+  }
   const inu = within(screen.getByRole('article', { name: /인천대학교/ }))
   expect(inu.queryByText(/원문을 확인한 지/)).toBeNull()
   fireEvent.click(inu.getByRole('button', { name: '제출 완료' }))

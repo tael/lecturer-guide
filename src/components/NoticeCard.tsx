@@ -4,7 +4,7 @@ import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
 import { checkedAgo, formatKst, formatStepDate, needsRecheck, nextStep, notices, statusOf, stepBadge } from '@/notices'
 import { docKey, requiredDocs } from '@/prep'
-import { progressOf } from '@/progress'
+import { isSubmitted } from '@/progress'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
 import { CourseList } from './CourseList'
@@ -107,7 +107,7 @@ export function NoticeCard({ notice, now, compared, onCompare, openChecklist, on
   const isOpen = statusOf(notice, now) === 'open'
   const isUpcoming = statusOf(notice, now) === 'upcoming'
   // 지원 전에 다시 보라는 안내라 제출을 마친 공고에는 띄우지 않는다
-  const stale = needsRecheck(notice, now) && progressOf(notice, store) !== 'submitted'
+  const stale = needsRecheck(notice, now) && !isSubmitted(notice, store)
   const others = notices.find((n) => n.id === notice.id)!.courses.filter((c) => !notice.courses.includes(c))
   const next = nextStep(notice, now)
   const strong = 'bg-primary text-white hover:bg-primary/90'

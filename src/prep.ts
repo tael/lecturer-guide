@@ -1,5 +1,5 @@
-import { statusOf } from './notices'
-import { progressOf, type Applied } from './progress'
+import { isSoon, statusOf } from './notices'
+import { isSubmitted, type Applied } from './progress'
 import type { DocKind, Notice, SharedDoc } from './types'
 
 export const docKey = (n: Notice, doc: string) => `${n.id}:${doc}`
@@ -12,6 +12,30 @@ export function requiredDocs(n: Notice, done: string[]): { required: string[]; l
   ]
   const required = n.docs.filter((d) => !skipped.includes(d))
   return { required, left: required.filter((d) => !done.includes(docKey(n, d))) }
+}
+
+/** 남은 일 하나에 쓸 수 있는 시간. 서류를 다 준비해도 접수하는 일이 남아 하나를 더한다 */
+function timePerTask(n: Notice, done: string[], now: Date): number {
+  // 서류가 적히지 않은 공고는 원문을 확인해야 하므로 하나 남은 것으로 본다
+  const left = n.docs.length === 0 ? 1 : requiredDocs(n, done).left.length
+  return (Date.parse(n.end) - now.getTime()) / (left + 1)
+}
+
+/**
+ * 급한 순서. 마감이 3일 이내인 공고를 마감 빠른 순으로 먼저 두고, 나머지는 남은 시간에 비해 남은 서류가 많은 순이다.
+ * 제출을 마친 공고와 제출하지 못하고 마감된 공고는 차례로 뒤에 둔다
+ */
+export function byUrgency(list: Notice[], a: Applied & { done: string[] }, now: Date): Notice[] {
+  const rank = (n: Notice) => {
+    if (isSubmitted(n, a)) return 2
+    if (statusOf(n, now) === 'closed') return 3
+    return isSoon(n, now) ? 0 : 1
+  }
+  return [...list].sort((x, y) => {
+    const r = rank(x)
+    if (r !== rank(y)) return r - rank(y)
+    return (r === 1 ? timePerTask(x, a.done, now) - timePerTask(y, a.done, now) : 0) || Date.parse(x.end) - Date.parse(y.end)
+  })
 }
 
 /** 여러 대학이 함께 요구하는 서류. 화면에 이 순서로 보인다 */
@@ -48,7 +72,7 @@ function bundlesOf(entries: SharedEntry[]): SharedEntry[][] {
 /** 아직 낼 수 있는 공고 두 건 이상이 함께 요구하는 서류를 종류별로 모은다. 마감됐거나 제출을 마친 공고는 뺀다 */
 export function sharedGroups(list: Notice[], a: Applied & { done: string[] }, now: Date): SharedGroup[] {
   const entries = list
-    .filter((n) => statusOf(n, now) !== 'closed' && progressOf(n, a) !== 'submitted')
+    .filter((n) => statusOf(n, now) !== 'closed' && !isSubmitted(n, a))
     .flatMap((n) => (n.sharedDocs ?? []).map((s): SharedEntry => {
       const key = docKey(n, s.doc)
       return { ...s, n, key, on: a.done.includes(key), note: n.conditionalDocs?.find((c) => c.doc === s.doc)?.note }
