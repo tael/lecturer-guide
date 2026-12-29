@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from '@/App'
 import { thumbOf } from '@/images'
-import { notices, splitNote } from '@/notices'
+import { excluded, notices, splitNote } from '@/notices'
 import { useStore } from '@/store'
 import { AREAS } from '@/types'
 
@@ -31,6 +31,24 @@ test('모든 공고가 계열, 모집 유형, 서류 이름의 규칙을 지킨�
       const { code, rest } = splitNote(c.note)
       expect([code, ...rest].filter(Boolean).join(' · ')).toBe(c.note)
     }
+  }
+})
+
+test('인문, 사회·경영, 외국어, 교양 지원자가 자기 계열 과목을 찾을 수 있다', () => {
+  for (const area of ['인문', '사회·경영', '외국어', '교양'] as const) {
+    expect(notices.some((n) => n.courses.some((c) => c.area === area)), area).toBe(true)
+  }
+})
+
+test('모든 공고는 접수 기간이 바르고 대학 공고로 연결되며, 실은 대학은 제외 목록에 없다', () => {
+  for (const n of notices) {
+    expect(Date.parse(n.start), n.id).toBeLessThan(Date.parse(n.end))
+    expect(n.checkedAt, n.id).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(new URL(n.applyUrl).protocol, n.id).toMatch(/^https?:$/)
+    expect(new URL(n.sourceUrl).hostname, n.id).toMatch(/\.(ac\.)?kr$/)
+    expect(n.sourceUrl, n.id).not.toMatch(/hibrain|jinhakpro|kcue/)
+    expect(n.courses.length, n.id).toBeGreaterThan(0)
+    expect(excluded.map((x) => x.univ), n.id).not.toContain(n.univ)
   }
 })
 
