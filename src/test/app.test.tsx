@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import App from '@/App'
 import { tagsOf } from '@/fit'
@@ -104,6 +104,31 @@ test('추천 보기에서 0건이면 전체 결과 건수를 알리고 한 번�
   expect(box).toHaveValue('')
   fireEvent.change(box, { target: { value: '한양사이버대' } })
   expect(screen.getByText(/확인했지만 제외했습니다/)).toBeInTheDocument()
+})
+
+test('원문으로 보완한 뒤에도 이미 체크한 서류의 열쇠가 남아 있다', () => {
+  const kept: Record<string, string[]> = {
+    dankook: ['학사·석사·박사 졸업증명서와 성적증명서', '강의계획서(대학 양식)'],
+    'dnue-grad': ['최종학위기 사본 또는 최종학력증명서', '주요 교육·연구 경력증명서', '외국 박사학위자는 한국연구재단 신고필증 사본'],
+    inu: ['과목별 강의계획서', '자기소개서', '학사·석사·박사 졸업증명서와 성적증명서', '경력 및 재직증명서', '최종학위논문(요약서 대체 가능)'],
+    swu: ['지원서', '자기소개서', '강의계획서', '학사·석사·박사 졸업증명서와 성적증명서(6개월 이내 발급)', '강의 시수가 나온 경력증명서'],
+  }
+  for (const [id, docs] of Object.entries(kept)) {
+    expect(notices.find((n) => n.id === id)!.docs).toEqual(expect.arrayContaining(docs))
+  }
+  expect(notices.every((n) => new Set(n.docs).size === n.docs.length && new Set(n.requirements).size === n.requirements.length)).toBe(true)
+})
+
+test('단국대 접수 주의사항과 대구교대 학부 준비 서류가 화면에 나온다', () => {
+  localStorage.clear()
+  useStore.setState({ ...useStore.getInitialState(), view: 'all' })
+  render(<App />)
+  const card = (name: RegExp) => within(screen.getByRole('article', { name }))
+  for (const text of [/교차 접수 불가/, /recruit_lec@dankook\.ac\.kr/, /PDF 하나로 결합/, /3개월 이내 발급/]) {
+    expect(card(/단국대학교/).getByText(text)).toBeInTheDocument()
+  }
+  expect(card(/학부 교육학과/).getByLabelText(/최종학위기 사본/)).toBeInTheDocument()
+  expect(card(/학부 교육학과/).getByLabelText(/주요 연구실적물 개요/)).toBeInTheDocument()
 })
 
 test('추천 과목과 전체 과목 수가 유지된다', () => {
