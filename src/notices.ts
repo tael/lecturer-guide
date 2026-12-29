@@ -47,6 +47,12 @@ export const eventsOf = (list: Notice[]): ScheduleEvent[] =>
 export const isSoon = (n: Notice, now: Date, submitted: string[] = []) =>
   !submitted.includes(n.id) && statusOf(n, now) === 'open' && kstDay(new Date(n.end)) - kstDay(now) <= 3
 
+const RECHECK_DAYS = 3
+/** 공고 원문을 확인한 뒤 지난 날 수 */
+export const checkedAgo = (n: Notice, now: Date) => kstDay(now) - kstDay(new Date(n.checkedAt))
+/** 접수 중인데 확인한 지 3일이 넘어 원문을 다시 봐야 하는 공고 */
+export const needsRecheck = (n: Notice, now: Date) => statusOf(n, now) === 'open' && checkedAgo(n, now) > RECHECK_DAYS
+
 export const SOON = '마감 임박'
 /** 접수 상태 필터. 이름이 화면에 그대로 보인다. 접수 중에는 마감 임박도 들어간다 */
 export const STATUSES: Record<string, (n: Notice, now: Date, submitted?: string[]) => boolean> = {

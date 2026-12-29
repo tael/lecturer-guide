@@ -1,7 +1,8 @@
 import clsx from 'clsx'
 import { Bookmark, ChevronDown, ClipboardList, ExternalLink, TriangleAlert } from 'lucide-react'
+import { dayLabel } from '@/calendar'
 import { thumbOf } from '@/images'
-import { formatKst, notices, statusOf } from '@/notices'
+import { checkedAgo, formatKst, needsRecheck, notices, statusOf } from '@/notices'
 import { useStore } from '@/store'
 import type { Notice } from '@/types'
 import { CourseItem } from './CourseItem'
@@ -13,16 +14,18 @@ import { ProgressControl } from './ProgressControl'
 function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
   const { done, toggleDone } = useStore()
   const conditional = notice.conditionalDocs ?? []
-  const required = notice.docs.filter((d) => !conditional.some((c) => c.doc === d))
+  const waivers = notice.waivers ?? []
+  const waived = waivers.filter((w) => done.includes(`${notice.id}:${w.label}`)).map((w) => w.doc)
+  const required = notice.docs.filter((d) => !conditional.some((c) => c.doc === d) && !waived.includes(d))
   const count = required.filter((d) => done.includes(`${notice.id}:${d}`)).length
-  const check = (doc: string, note?: string) => {
+  const check = (doc: string, note?: string, strike = true) => {
     const key = `${notice.id}:${doc}`
     const on = done.includes(key)
     return (
       <label key={doc} className="flex min-h-11 items-center gap-3">
         <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={on} onChange={() => toggleDone(key)} />
         <span>
-          <span className={clsx(on && 'text-ink-soft line-through')}>{doc}</span>
+          <span className={clsx(on && strike && 'text-ink-soft line-through')}>{doc}</span>
           {note && <span className="block text-ink-soft">{note}</span>}
         </span>
       </label>
@@ -48,6 +51,7 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
         <div>
           <h3 className="font-semibold">준비 서류</h3>
           {required.map((d) => check(d))}
+          {waivers.map((w) => check(w.label, undefined, false))}
           {conditional.length > 0 && (
             <div role="group" aria-label="해당하면 내는 서류" className="mt-2 border-t border-line pt-2">
               <p className="font-semibold">해당하면 내는 서류</p>
@@ -71,19 +75,34 @@ function Cautions({ list }: { list: string[] }) {
   )
 }
 
+/** 확인한 지 오래된 접수 중 공고에서 원문을 다시 보게 하는 안내. 이 안내가 있으면 원문 링크는 여기에만 둔다 */
+function Recheck({ notice, now }: { notice: Notice; now: Date }) {
+  return (
+    <div className="mt-3 rounded-lg bg-accent-soft p-3 text-sm">
+      <p className="font-semibold text-accent">원문을 확인한 지 {checkedAgo(notice, now)}일 지났습니다</p>
+      <p className="mt-1">마감일이나 과목이 바뀌었을 수 있으니 지원 전에 다시 확인하세요.</p>
+      <a href={notice.sourceUrl} target="_blank" rel="noreferrer"
+        className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-accent bg-white px-2 font-semibold whitespace-nowrap text-accent hover:bg-canvas">
+        공고 원문 다시 확인 <ExternalLink size={15} aria-hidden />
+      </a>
+    </div>
+  )
+}
+
 export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now: Date; openChecklist: boolean }) {
   const { saved, toggleSaved } = useStore()
   const thumb = thumbOf(notice.id)
   const isSaved = saved.includes(notice.id)
   const isOpen = statusOf(notice, now) === 'open'
   const isUpcoming = statusOf(notice, now) === 'upcoming'
+  const stale = needsRecheck(notice, now)
   const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
   const strong = 'bg-primary text-white hover:bg-primary/90'
   const quiet = 'border border-line bg-white text-ink hover:bg-canvas'
   const cta = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap'
   const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
   const source = <a key="source" href={notice.sourceUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? quiet : strong)}>공고 원문 <ExternalLink size={15} aria-hidden /></a>
-  // 주의사항은 어느 폭에서든 접수 버튼 바로 위에 둔다. CSS 로 순서를 바꾸지 않아 화면과 키보드·화면 낭독기의 순서가 같다
+  // 주의사항과 원문 재확인 안내는 어느 폭에서든 접수 버튼 바로 위에 둔다. CSS 로 순서를 바꾸지 않아 화면과 키보드·화면 낭독기의 순서가 같다
   return (
     <article id={`notice-${notice.id}`} aria-label={`${notice.univ} ${notice.unit}`} className="surface scroll-mt-4 md:grid md:grid-cols-[17rem_1fr]">
       <div className="p-4 md:sticky md:top-0 md:self-start md:p-5">
@@ -106,12 +125,14 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
             <p className="text-sm font-semibold">
               {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
               <span className="block">{formatKst(notice.end)} 마감</span>
+              <span className="block font-normal text-ink-soft">{dayLabel(notice.checkedAt)} 원문 확인</span>
             </p>
             {(isOpen || isUpcoming) && <IcsButton notice={notice} className="-my-2 -mr-2" />}
           </div>
         </div>
         <Cautions list={notice.cautions} />
-        <div className="mt-3 flex gap-2">{isOpen ? [apply, source] : [source, apply]}</div>
+        {stale && <Recheck notice={notice} now={now} />}
+        <div className="mt-3 flex gap-2">{stale ? apply : isOpen ? [apply, source] : [source, apply]}</div>
       </div>
       <div className="min-w-0 border-t border-line px-4 md:border-t-0 md:border-l md:px-5">
         <ProgressControl notice={notice} />

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { shiftMonth, weeksOf } from '@/calendar'
+import { dayLabel, shiftMonth, weeksOf } from '@/calendar'
 import { kstIso, type ScheduleEvent } from '@/notices'
 import { submittedIds } from '@/progress'
 import { useStore } from '@/store'
@@ -9,7 +9,6 @@ import { Events } from './Events'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 const dateOf = (e: ScheduleEvent) => kstIso(new Date(e.at)).slice(0, 10)
-const dayLabel = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`
 const univsOf = (list: ScheduleEvent[]) => [...new Set(list.map((e) => e.n.univ))]
 
 interface DayProps { date: string; events: ScheduleEvent[]; now: Date; selected: boolean; onSelect: () => void }
@@ -58,7 +57,10 @@ export function MonthCalendar({ events, now }: { events: ScheduleEvent[]; now: D
   const inMonth = events.filter((e) => dateOf(e).startsWith(month))
   const shown = picked ? inMonth.filter((e) => dateOf(e) === picked) : inMonth
   const move = (by: number) => { setMonth(shiftMonth(month, by)); setPicked('') }
-  const arrow = 'flex size-11 items-center justify-center rounded-lg text-ink hover:bg-canvas disabled:cursor-default disabled:text-line disabled:hover:bg-transparent'
+  const heading = useRef<HTMLHeadingElement>(null)
+  // 누른 버튼이 사라지므로 초점을 바로 옆 일정 제목으로 옮겨 목록으로 이어지게 한다
+  const showMonth = () => { setPicked(''); heading.current?.focus() }
+  const arrow ='flex size-11 items-center justify-center rounded-lg text-ink hover:bg-canvas disabled:cursor-default disabled:text-line disabled:hover:bg-transparent'
   const monthName = `${Number(month.slice(5))}월`
   const title = `${month.slice(0, 4)}년 ${monthName}`
   return (
@@ -87,8 +89,8 @@ export function MonthCalendar({ events, now }: { events: ScheduleEvent[]; now: D
         </table>
       </section>
       <div className="my-1 flex min-h-11 items-center justify-between gap-3">
-        <h3 role="status" className="font-semibold">{picked ? dayLabel(picked) : monthName} 일정 {shown.length}건</h3>
-        {picked && <button type="button" onClick={() => setPicked('')} className="min-h-11 rounded-lg px-2 text-sm font-semibold hover:bg-primary-soft">이 달 일정 모두 보기</button>}
+        <h3 ref={heading} tabIndex={-1} role="status" className="font-semibold">{picked ? dayLabel(picked) : monthName} 일정 {shown.length}건</h3>
+        {picked && <button type="button" onClick={showMonth} className="min-h-11 rounded-lg px-2 text-sm font-semibold hover:bg-primary-soft">이 달 일정 모두 보기</button>}
       </div>
       {shown.length > 0 ? <Events list={shown} now={now} /> : <p className="surface p-10 text-center text-ink-soft">이 달에는 접수 일정이 없습니다.</p>}
     </>

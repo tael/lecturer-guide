@@ -9,7 +9,8 @@
       "region": "경기·충남",
       "start": "2026-12-24T12:00:00+09:00",
       "end": "2026-12-31T12:00:00+09:00",
-      "applyUrl": "https://apply.dankook.ac.kr/",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"https://apply.dankook.ac.kr/",
       "sourceUrl": "https://www.dankook.ac.kr/web/kor/apply_noti?p_p_id=dku_bbs_web_BbsPortlet&p_p_lifecycle=0&_dku_bbs_web_BbsPortlet_action=view_message&_dku_bbs_web_BbsPortlet_bbsMessageId=189557",
       "how": "서류 제출 이메일은 죽전 recruit_lec@dankook.ac.kr, 천안 apply_lec@dankook.ac.kr",
       "cautions": [
@@ -132,7 +133,8 @@
       "region": "전북",
       "start": "2026-12-29T10:00:00+09:00",
       "end": "2027-01-07T18:00:00+09:00",
-      "applyUrl": "https://jnue.korus.kr/",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"https://jnue.korus.kr/",
       "sourceUrl": "https://www.jnue.kr/portal/jnue/bbs/view.do?menuId=M0006000100010000&boardSeq=16457",
       "how": "온라인시스템 접수",
       "cautions": [],
@@ -202,7 +204,8 @@
       "region": "대구",
       "start": "2027-01-04T10:00:00+09:00",
       "end": "2027-01-08T17:00:00+09:00",
-      "applyUrl": "http://dnue.korus.kr",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"http://dnue.korus.kr",
       "sourceUrl": "https://www.dnue.ac.kr/kor/CMS/Board/Board.do?mCode=MN168&mgr_seq=1&mode=view&board_seq=19331",
       "how": "온라인시스템 회원가입 후 신청",
       "cautions": [
@@ -290,7 +293,8 @@
       "region": "대구",
       "start": "2027-01-04T10:00:00+09:00",
       "end": "2027-01-08T17:00:00+09:00",
-      "applyUrl": "http://dnue.korus.kr",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"http://dnue.korus.kr",
       "sourceUrl": "https://www.dnue.ac.kr/kor/CMS/Board/Board.do?mCode=MN168&mgr_seq=1&mode=view&board_seq=19320",
       "how": "온라인시스템 회원가입 후 신청",
       "cautions": [],
@@ -424,7 +428,8 @@
       "region": "인천",
       "start": "2026-12-28T10:00:00+09:00",
       "end": "2027-01-04T16:00:00+09:00",
-      "applyUrl": "https://recruit.inu.ac.kr:8882/nx/",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"https://recruit.inu.ac.kr:8882/nx/",
       "sourceUrl": "https://www.inu.ac.kr/bbs/professor/1404/435181/artclView?layout=unknown",
       "how": "온라인 채용시스템에서 접수",
       "cautions": [
@@ -453,8 +458,10 @@
         "공고일 기준 최근 5년 이내 연구실적물(해당자만, 최대 20MB)",
         "모집 학과가 별도로 요구하는 자료(해당자만)"
       ],
+      "waivers": [
+        { "doc": "최종학위논문(요약서 대체 가능)", "label": "논문 없이 학위를 취득해 내지 않음" }
+      ],
       "conditionalDocs": [
-        { "doc": "최종학위논문(요약서 대체 가능)", "note": "논문 없이 학위를 취득한 사람만 제외" },
         { "doc": "2027-03-01 이전 학위 취득 예정자는 취득예정증명서" },
         { "doc": "외국 박사학위자는 한국연구재단 학위신고필증 사본", "note": "내국인만 해당. 신고필증이 없으면 신고·승인 완료 화면 캡처 제출" },
         { "doc": "지원 분야 관련 자격증 사본(소지자만)" },
@@ -599,7 +606,8 @@
       "region": "서울",
       "start": "2026-12-24T14:00:00+09:00",
       "end": "2026-12-31T11:00:00+09:00",
-      "applyUrl": "https://swis.swu.ac.kr/json/aps/emplyInstrMain.jsp",
+      "checkedAt": "2026-12-29",
+      "applyUrl":"https://swis.swu.ac.kr/json/aps/emplyInstrMain.jsp",
       "sourceUrl": "https://www.swu.ac.kr/bbs/swu/260/139523/artclView.do",
       "how": "인터넷 접수만 가능",
       "cautions": [
