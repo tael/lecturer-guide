@@ -9,11 +9,11 @@ const REGIONS = [...new Set(notices.flatMap((n) => n.region.split('·')))]
 
 function Chips({ label, all, options, value, onChange }: { label: string; all: string; options: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div role="group" aria-label={label} className="scroll-row -mx-4 flex gap-1.5 px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
+    <div role="group" aria-label={label} className="scroll-row -mx-4 flex gap-1.5 px-4 py-0.5 md:mx-0 md:flex-wrap md:px-0">
       {['', ...options].map((o) => (
         <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(value === o ? '' : o)}
           className={clsx('min-h-10 shrink-0 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
-            value === o ? 'bg-ink text-white' : 'bg-white text-ink-soft hover:text-ink')}>
+            value !== o ? 'bg-white text-ink-soft hover:text-ink' : o ? 'bg-primary text-white' : 'bg-line text-ink')}>
           {o || all}
         </button>
       ))}
@@ -42,8 +42,10 @@ export function Filters({ value, onChange, onView }: Props) {
           <input type="search" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="과목, 대학 검색" className="min-w-0 flex-1 outline-none" />
         </label>
       </div>
-      <Chips label="분야" all="전체 분야" options={fieldsIn(view)} value={value.field} onChange={(field) => onChange({ field })} />
-      <Chips label="지역" all="전체 지역" options={REGIONS} value={value.region} onChange={(region) => onChange({ region })} />
+      <div className="space-y-1.5 md:flex md:flex-wrap md:gap-x-6 md:gap-y-1.5 md:space-y-0">
+        <Chips label="분야" all="전체 분야" options={fieldsIn(view)} value={value.field} onChange={(field) => onChange({ field })} />
+        <Chips label="지역" all="전체 지역" options={REGIONS} value={value.region} onChange={(region) => onChange({ region })} />
+      </div>
       {view === 'all' && !value.field && (
         <div role="group" aria-label="분야 가리기" className="flex flex-wrap gap-x-4">
           {HIDEABLE.map((f) => {

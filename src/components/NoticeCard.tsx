@@ -20,6 +20,7 @@ function Checklist({ notice, open }: { notice: Notice; open: boolean }) {
         <div>
           <h3 className="font-semibold">접수 방법과 자격</h3>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-ink-soft">
+            <li>접수 기간 {formatKst(notice.start)} ~ {formatKst(notice.end)}</li>
             <li>{notice.how}</li>
             {notice.requirements.map((r) => <li key={r}>{r}</li>)}
           </ul>
@@ -47,14 +48,15 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
   const { saved, toggleSaved } = useStore()
   const isSaved = saved.includes(notice.id)
   const isOpen = statusOf(notice, now) === 'open'
+  const isUpcoming = statusOf(notice, now) === 'upcoming'
   const rest = notices.find((n) => n.id === notice.id)!.courses.length - notice.courses.length
   const strong = 'bg-primary text-white hover:bg-primary/90'
   const quiet = 'bg-primary-soft text-primary hover:bg-primary-soft/70'
-  const cta = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 font-semibold whitespace-nowrap'
+  const cta = 'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 font-semibold whitespace-nowrap'
   const apply = <a key="apply" href={notice.applyUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? strong : quiet)}>접수 사이트 <ExternalLink size={15} aria-hidden /></a>
   const source = <a key="source" href={notice.sourceUrl} target="_blank" rel="noreferrer" className={clsx(cta, isOpen ? quiet : strong)}>공고 원문 <ExternalLink size={15} aria-hidden /></a>
   return (
-    <article id={`notice-${notice.id}`} aria-label={`${notice.univ} ${notice.unit}`} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-card md:grid md:grid-cols-[15rem_1fr] md:gap-8 md:p-7">
+    <article id={`notice-${notice.id}`} aria-label={`${notice.univ} ${notice.unit}`} className="scroll-mt-4 rounded-3xl bg-white p-5 shadow-card md:grid md:grid-cols-[16.5rem_1fr] md:gap-8 md:p-6">
       <div className="md:sticky md:top-6 md:self-start">
         <div className="flex items-center justify-between gap-3">
           <DeadlineBadge notice={notice} now={now} />
@@ -65,11 +67,11 @@ export function NoticeCard({ notice, now, openChecklist }: { notice: Notice; now
         </div>
         <h2 className="mt-1 text-xl font-bold">{notice.univ}</h2>
         <p className="text-sm text-ink-soft">{notice.unit} · {notice.region}</p>
-        <dl className="mt-3 grid grid-cols-[2.25rem_1fr] gap-y-0.5 text-sm">
-          <dt className="text-ink-soft">시작</dt><dd className="text-ink-soft">{formatKst(notice.start)}</dd>
-          <dt className="text-ink-soft">마감</dt><dd className="font-semibold">{formatKst(notice.end)}</dd>
-        </dl>
-        <div className="mt-4 flex gap-2 md:flex-col">{isOpen ? [apply, source] : [source, apply]}</div>
+        <p className="mt-2 text-sm font-semibold">
+          {isUpcoming && <span className="block">{formatKst(notice.start)} 접수 시작</span>}
+          <span className="block">{formatKst(notice.end)} 마감</span>
+        </p>
+        <div className="mt-4 flex gap-2">{isOpen ? [apply, source] : [source, apply]}</div>
       </div>
       <div className="mt-4 min-w-0 border-t border-line pt-2 md:mt-0 md:border-0 md:pt-0">
         <ul className="divide-y divide-line">{notice.courses.map((c) => <CourseItem key={c.name} course={c} />)}</ul>

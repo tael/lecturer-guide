@@ -66,7 +66,13 @@ export default function App() {
           <>
             <Overview now={now} onView={changeView} onSchedule={() => go('schedule')} onSaved={() => go('saved')} onPick={pick} />
             <Filters value={filter} onChange={(v) => setFilter((f) => ({ ...f, ...v }))} onView={changeView} />
-            <div className="mt-4">
+            <div className="mt-4 mb-2 flex min-h-10 items-center justify-between text-sm text-ink-soft">
+              <p role="status">공고 {list.length}건, 과목 {list.flatMap((n) => n.courses).length}개</p>
+              {(filter.query || filter.field || filter.region) && (
+                <button type="button" onClick={() => setFilter(NO_FILTER)} className="min-h-10 rounded-xl px-3 font-semibold text-primary hover:bg-primary-soft">필터 초기화</button>
+              )}
+            </div>
+            <div>
               <Cards list={list} now={now} empty={view === 'fit' ? '추천 과목 중에는 없습니다. 전체 보기에서 찾아보세요.' : '조건에 맞는 공고가 없습니다.'} />
             </div>
             <details className="group mt-6">
