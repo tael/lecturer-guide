@@ -12,6 +12,8 @@ export const HIDEABLE = ['유아·보육', '교과교육']
 const regionsOf = (n: Notice) => n.region.split('·')
 /** 한 공고가 여러 직급을 함께 뽑으면 직급마다 나눈다 */
 const jobTypesOf = (n: Notice) => n.jobType.split(/[·,]/).map((t) => t.trim()).filter(Boolean)
+/** 검색에 쓰는 직급 이름. 대학마다 겸임교원과 겸임교수로 다르게 적어 어느 쪽으로 찾아도 나오게 한다 */
+const jobTypeNames = (n: Notice) => [n.jobType, ...['교수', '교원'].map((t) => n.jobType.replace(/(겸임|초빙)교[수원]/g, `$1${t}`))]
 
 export const inView = (c: Course, view: View) => view === 'all' || c.fit !== undefined
 export const coursesIn = (view: View) => notices.flatMap((n) => n.courses.filter((c) => inView(c, view)))
@@ -22,6 +24,11 @@ export const interestFirst = (a: Notice, b: Notice, interest?: Interest) => {
   const off = (n: Notice) => Number(!n.courses.some((c) => c.area === interest))
   return off(a) - off(b)
 }
+
+const offArea = (c: Course, interest?: Interest) => Number(c.area !== interest)
+/** 관심 계열 과목을 앞에 둔 공고. 저장한 공고처럼 조건으로 거르지 않은 카드에 쓴다 */
+export const interestCourses = (n: Notice, interest?: Interest): Notice =>
+  interest ? { ...n, courses: [...n.courses].sort((a, b) => offArea(a, interest) - offArea(b, interest)) } : n
 
 export function statusOf(n: Notice, now: Date): Status {
   if (now < new Date(n.start)) return 'upcoming'
@@ -188,7 +195,6 @@ const hit = (picked: string[], values: string[]) => picked.length === 0 || value
  */
 export function search(list: Notice[], f: Filter, now: Date, since = now): Notice[] {
   const ranked = showsFit(f.interest) || f.view === 'fit' || f.sort === 'fit'
-  const offArea = (c: Course) => Number(c.area !== f.interest)
   return list
     .filter((n) => f.status.length === 0 || f.status.some((s) => STATUSES[s](n, listedAt(n, now, since), f.submitted)))
     .filter((n) => hit(f.region, regionsOf(n)) && hit(f.jobType, jobTypesOf(n)))
@@ -200,8 +206,8 @@ export function search(list: Notice[], f: Filter, now: Date, since = now): Notic
           (f.field.length > 0 ? f.field.includes(c.field) : !f.hidden.includes(c.field)) &&
           hit(f.area, [c.area]) &&
           (f.degree.length === 0 || hit(f.degree, degreesOf(n, c))) &&
-          (!f.query.trim() || matches(f.query, n.univ, [n.unit, n.region, c.name, c.area, c.field, c.note, ...(ranked ? tagsOf(c) : [])])))
-        .sort((a, b) => offArea(a) - offArea(b) || (ranked ? rankOf(a) - rankOf(b) : 0)),
+          (!f.query.trim() || matches(f.query, n.univ, [n.unit, n.region, ...jobTypeNames(n), c.name, c.area, c.field, c.degree, c.note, ...(ranked ? tagsOf(c) : [])], c.field)))
+        .sort((a, b) => offArea(a, f.interest) - offArea(b, f.interest) || (ranked ? rankOf(a) - rankOf(b) : 0)),
     }))
     .filter((n) => n.courses.length > 0)
     .sort((a, b) => closedLast(a, b, now, since) || interestFirst(a, b, f.interest) || COMPARE[f.sort](a, b) || byEnd(a, b))

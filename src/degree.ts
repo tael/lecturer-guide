@@ -23,13 +23,16 @@ function levelsOf(text: string): Degree[] {
 const PAPERS = /증명|증빙|신고|번역|제출|첨부|논문/
 /** 공고 전체 자격 중 학위를 요구하는 문장. 서류 안내나 "박사학위 소지자는" 처럼 일부에게만 해당하는 문장은 뺀다 */
 const asksDegree = (r: string) => /(학사|석사|박사)\s*(학위|이상|소지|취득)/.test(r) && !PAPERS.test(r) && !/외국|자는 /.test(r)
-const acceptsWork = (r: string) => /(실무|산업체|현장|직무)\s*경력/.test(qualifying(r)) && !PAPERS.test(r)
+/** 강의가 아닌 일의 경력. 겸임의 "근무경력", 의료·상담의 "임상경력", 학위와 함께 요구하는 "관련 분야 경력" 도 들어간다 */
+const WORK = /(실무|산업체|현장|직무|근무|임상|관련 분야)\s*경력/
+const acceptsWork = (r: string) => WORK.test(qualifying(r)) && !PAPERS.test(r)
 
 /** 과목의 학위 문장과 공고의 자격에서 확인되는 조건. 과목에 학위가 적혀 있으면 공고 전체 자격보다 앞선다 */
 export function degreesOf(n: Pick<Notice, 'requirements'>, c: Pick<Course, 'degree'>): Degree[] {
   const own = levelsOf(c.degree)
   const levels = own.length > 0 ? own : levelsOf(n.requirements.filter(asksDegree).join(','))
-  const work = /실무|산업체|현장|현직|교사\s*\d+년/.test(qualifying(c.degree)) || n.requirements.some(acceptsWork)
+  const ownText = qualifying(c.degree)
+  const work = /실무|산업체|현장|현직|교사\s*\d+년/.test(ownText) || WORK.test(ownText) || n.requirements.some(acceptsWork)
   if (levels.length === 0) levels.push('원문 확인 필요')
   return work ? [...levels, '실무 경력 인정'] : levels
 }

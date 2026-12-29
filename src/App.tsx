@@ -19,7 +19,7 @@ import { StorageNotice } from './components/StorageNotice'
 import { TransferPanel } from './components/TransferPanel'
 import hero from './assets/hero.webp'
 import { showsFit } from './fit'
-import { byDeadline, checkedAt, excluded, facetCounts, NO_FILTER, notices, search, semester, SOON, statusOf, type FilterState } from './notices'
+import { byDeadline, checkedAt, excluded, facetCounts, interestCourses, NO_FILTER, notices, search, semester, SOON, statusOf, type FilterState } from './notices'
 import { submittedIds } from './progress'
 import { useStore } from './store'
 import type { Interest, Notice, View } from './types'
@@ -96,13 +96,14 @@ export default function App() {
   const shown = list.filter((n) => statusOf(n, since) !== 'closed')
   const closed = list.filter((n) => statusOf(n, since) === 'closed')
   const active = shown.filter((n) => statusOf(n, now) !== 'closed')
-  const savedList = byDeadline(notices.filter((n) => saved.includes(n.id)), now, since)
+  const cardsOf = (ids: string[]) => byDeadline(notices.filter((n) => ids.includes(n.id)).map((n) => interestCourses(n, interest)), now, since)
+  const savedList = cardsOf(saved)
   useEffect(() => { if (notice) focusCard(notice) }, [notice])
   const noInterest = interest && !notices.some((n) => statusOf(n, now) !== 'closed' && n.courses.some((c) => c.area === interest))
   const changeView = (v: View) => change({ view: v, area: [], field: [], sort: sortFor(v, sort) })
   // 저장 목록 링크로 열면 탭 대신 받은 목록을 보인다. 탭을 누르면 받은 목록을 떠난다
   const previewing = shared.length > 0
-  const sharedList = byDeadline(notices.filter((n) => shared.includes(n.id)), now, since)
+  const sharedList = cardsOf(shared)
   const sharedTitle = useRef<HTMLHeadingElement>(null)
   const go = (t: Tab) => { change({ tab: t, shared: [] }); window.scrollTo(0, 0) }
   // 화면 낭독기와 방문 기록에서 어느 화면인지 알 수 있게 제목에 탭 이름을 붙인다

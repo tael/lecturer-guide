@@ -45,7 +45,7 @@ test('공고를 담아 나란히 비교하고 다른 줄만 보며, 비교 링�
   expect(screen.queryByRole('button', { name: '비교하기' })).toBeNull()
   expect(pick(1)).toHaveAttribute('aria-pressed', 'true')
   fireEvent.click(screen.getByRole('button', { name: '비교하기' }))
-  const all = ['마감', '모집 유형', '학위 조건', '주당 시수', '보수·처우', '전형 일정', '준비 서류', '접수 주의사항']
+  const all = ['마감', '모집 유형', '지원 자격', '학위 조건', '주당 시수', '보수·처우', '전형 일정', '준비 서류', '접수 주의사항']
   expect(rowNames()).toEqual(all)
   const cells = within(within(board()!).getByRole('row', { name: /^보수·처우/ })).getAllByRole('cell')
   expect(cells.map((c) => c.textContent)).toEqual(['시간당 5만원', '공고에 없음'])
