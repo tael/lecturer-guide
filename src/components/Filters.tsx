@@ -118,7 +118,7 @@ export function Filters({ value, view, counts, found, onChange, onView, onDone }
         <div className="flex min-h-11 min-w-0 flex-1 items-center rounded-lg border border-line bg-white pl-2.5 focus-within:outline-2 focus-within:outline-primary">
           <Search size={16} aria-hidden className="mr-1.5 shrink-0 text-ink-soft" />
           <input ref={input} type="search" aria-label="검색" value={value.query} onChange={(e) => onChange({ query: e.target.value })} placeholder="예: 서울여대, 일본어, 인천"
-            className="min-h-10 w-full min-w-0 outline-none placeholder:text-[13px] [&::-webkit-search-cancel-button]:hidden" />
+            className="min-h-10 w-full min-w-0 outline-none placeholder:text-[13px] placeholder:text-ink-soft [&::-webkit-search-cancel-button]:hidden" />
           {value.query && (
             <button type="button" aria-label="검색어 지우기" onClick={() => { onChange({ query: '' }); input.current?.focus() }}
               className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-soft hover:text-ink">

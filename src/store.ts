@@ -1,15 +1,11 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { DEFAULT_ICS } from './ics'
-import { mergeRecords, recordsOf, type ImportMode, type Records } from './transfer'
+import { storage, useHealth, type Stored } from './storage'
+import { mergeRecords, NO_RECORDS, recordsOf, type ImportMode, type Records } from './transfer'
 import type { IcsOptions, Interest, Progress, View } from './types'
 
-interface State {
-  saved: string[]; done: string[]; view: View; hidden: string[]; interest: Interest
-  progress: Partial<Record<string, Progress>>; steps: string[]
-  /** 공고 id 마다 적은 메모 */
-  memos: Partial<Record<string, string>>
-  ics: IcsOptions
+interface State extends Stored {
   toggleSaved: (id: string) => void; addSaved: (ids: string[]) => void; toggleDone: (key: string) => void
   setDone: (keys: string[], on: boolean) => void
   setView: (view: View) => void; setHidden: (hidden: string[]) => void
@@ -46,9 +42,32 @@ export const useStore = create<State>()(
       setIcs: (ics) => set((s) => ({ ics: { ...s.ics, ...ics } })),
       importRecords: (records, mode) => set((s) => (mode === 'merge' ? mergeRecords(recordsOf(s), records) : recordsOf(records))),
     }),
-    { name: STORAGE_KEY },
+    { name: STORAGE_KEY, storage, partialize: (s): Stored => s },
   ),
 )
 
+/** 저장하지 못한 이 화면의 기록과 저장소의 기록을 합쳐 다시 저장한다. 어느 쪽도 잃지 않게 한다 */
+function mergeStored() {
+  const stored = storage.getItem(STORAGE_KEY) as { state: Partial<Stored> } | null
+  useStore.setState((s) => (stored ? {
+    ...stored.state,
+    ...mergeRecords(recordsOf(s), recordsOf({ ...NO_RECORDS, ...stored.state })),
+    interest: s.interest ?? stored.state.interest ?? null,
+  } : {}))
+}
+
+/** 저장하지 못한 내용을 다시 저장해 보고, 되었는지 돌려준다 */
+export function retrySave(): boolean {
+  if (useHealth.getState().unread) mergeStored()
+  else useStore.setState({})
+  const { failure, retries } = useHealth.getState()
+  if (failure) useHealth.setState({ retries: retries + 1 })
+  return !failure
+}
+
 // 다른 탭에서 바꾼 저장 값을 바로 읽는다. 읽지 않으면 이 탭에서 다음에 저장할 때 그 값을 예전 값으로 덮어쓴다
-window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) void useStore.persist.rehydrate() })
+window.addEventListener('storage', (e) => {
+  if (e.key !== STORAGE_KEY) return
+  if (useHealth.getState().failure) mergeStored()
+  else void useStore.persist.rehydrate()
+})

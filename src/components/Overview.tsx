@@ -28,7 +28,7 @@ export function Overview({ now, view, hidden, onView, onSoon, onPick }: Props) {
     { label: '전체 대학', value: `${UNIVS}곳`, go: () => onView('all') },
   ]
   return (
-    <section aria-label="요약" className="surface flex items-center p-0.5 text-sm">
+    <section aria-label="요약" className="surface flex flex-wrap items-center p-0.5 text-sm">
       {urgent.map((n, i) => (
         <button key={n.id} type="button" onClick={() => onPick(n)} className={clsx(ITEM, i === 0 ? 'flex' : 'hidden xl:flex')}>
           <DeadlineBadge notice={n} now={now} />
@@ -36,7 +36,7 @@ export function Overview({ now, view, hidden, onView, onSoon, onPick }: Props) {
           <span className="hidden text-ink-soft md:inline">{formatKst(n.end)}</span>
         </button>
       ))}
-      <div className="ml-auto flex">
+      <div className="ml-auto flex flex-wrap">
         {stats.map((s) => (
           <button key={s.label} type="button" onClick={s.go} className={clsx(ITEM, s.always ? 'flex' : 'hidden md:flex')}>
             <span className="text-ink-soft">{s.label}</span><b className="font-semibold">{s.value}</b>

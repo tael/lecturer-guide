@@ -5,6 +5,8 @@ import type { Progress } from './types'
 export interface Records extends Applied { saved: string[]; done: string[]; memos: Partial<Record<string, string>> }
 export type ImportMode = 'merge' | 'replace'
 
+export const NO_RECORDS: Records = { saved: [], done: [], progress: {}, steps: [], memos: {} }
+
 const APP = 'lecturer-guide'
 const VERSION = 1
 /** 파일 크기 한도. 브라우저 저장 공간을 넘겨 저장이 실패하지 않게 한다 */
@@ -16,9 +18,9 @@ export const recordsOf = ({ saved, done, progress, steps, memos }: Records): Rec
 export const recordsFile = (r: Records, exportedAt: Date) =>
   JSON.stringify({ app: APP, version: VERSION, exportedAt: exportedAt.toISOString(), ...recordsOf(r) }, null, 2)
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const isString = (v: unknown): v is string => typeof v === 'string'
-const isProgress = (v: unknown): v is Progress => isString(v) && Object.keys(PROGRESS).includes(v)
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isString = (v: unknown): v is string => typeof v === 'string'
+export const isProgress = (v: unknown): v is Progress => isString(v) && Object.keys(PROGRESS).includes(v)
 const isList = (v: unknown) => Array.isArray(v) && v.every(isString)
 const isMap = (v: unknown, valid: (x: unknown) => boolean) => isObject(v) && Object.values(v).every(valid)
 

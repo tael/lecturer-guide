@@ -2,10 +2,10 @@ import { useRef, useState, type ChangeEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, Download, FolderOpen } from 'lucide-react'
 import { sharedUrl } from '@/address'
-import { download } from '@/download'
-import { kstIso, notices } from '@/notices'
+import { downloadRecords } from '@/backup'
+import { notices } from '@/notices'
 import { useStore } from '@/store'
-import { describeRecords, readRecords, recordsFile, type ImportMode, type Records } from '@/transfer'
+import { describeRecords, readRecords, type ImportMode, type Records } from '@/transfer'
 import type { Notice } from '@/types'
 import { CopyLink } from './LinkButton'
 
@@ -72,10 +72,6 @@ export function TransferPanel({ list }: { list: Notice[] }) {
     store.importRecords(records, mode)
     finish(`${mode === 'merge' ? '파일의 내용을 합쳤습니다' : '파일의 내용으로 바꿨습니다'}. 지금 저장된 내용 : ${describeRecords(useStore.getState()) || '없음'}`)
   }
-  const save = () => {
-    const now = new Date()
-    download(`강사노트-저장목록-${kstIso(now).slice(0, 10)}.json`, recordsFile(store, now), 'application/json')
-  }
   return (
     <details open={open} className="group/move surface mb-4 px-4 text-sm">
       <summary className="flex min-h-12 items-center gap-2 font-semibold">
@@ -87,7 +83,7 @@ export function TransferPanel({ list }: { list: Notice[] }) {
           <h2 id="move-title" className="font-semibold">파일로 옮기기</h2>
           <p className="mt-0.5 text-ink-soft">저장한 공고, 지원 상태, 서류 체크, 메모를 파일로 내보내고 다른 기기의 이 화면에서 불러옵니다.</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {describeRecords(store) && <button type="button" onClick={save} className={BUTTON}><Download size={18} aria-hidden />파일로 내보내기</button>}
+            {describeRecords(store) && <button type="button" onClick={downloadRecords} className={BUTTON}><Download size={18} aria-hidden />파일로 내보내기</button>}
             <button ref={opener} type="button" onClick={() => input.current?.click()} className={BUTTON}><FolderOpen size={18} aria-hidden />파일 불러오기</button>
             <input ref={input} type="file" accept=".json,application/json" aria-label="불러올 파일" onChange={choose} className="hidden" />
           </div>

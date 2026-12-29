@@ -22,6 +22,8 @@
       scroll-padding-bottom: calc(13rem + env(safe-area-inset-bottom));
       @media (width >= 48rem) { scroll-padding-bottom: 9rem; }
     }
+    /* 저장이 안 된다는 안내가 위에 고정되면 그만큼 비운다. 낮은 화면에서는 고정하지 않는다 */
+    &:has([data-storage-alert]) { @media (height >= 40rem) { scroll-padding-top: 13rem; } }
     &:has(dialog[open]) { overflow: hidden; }
   }
   body {
